@@ -1,25 +1,41 @@
-# LOCKIT_USER Android project
+# LOCKIT USER — Liquid Glass Android project
 
-This is the first Android Gradle project for the LOCKIT **User App**. It packages the existing LOCKIT HTML/CSS/JS prototype inside a native Android WebView shell and builds a debug APK using GitHub Actions.
+This is a refreshed Android Gradle/WebView UI prototype for the LOCKIT User app.
 
-## Build on GitHub Actions
-1. Create a private GitHub repository named `LOCKIT-USER`.
-2. Upload/push the contents of this folder to the repository root (not the parent folder).
-3. Open the repository's **Actions** tab and enable Actions if prompted.
-4. Run **LOCKIT Android Build** using **Run workflow**, or push to `main`/`master`.
-5. Open the completed workflow run, scroll to **Artifacts**, and download `LOCKIT-USER-debug-apk`.
-6. Extract `app-debug.apk` on Android and install it. Allow installation from that file manager/browser when Android asks.
+## Included
+- Premium dark / Liquid Glass-inspired responsive UI.
+- No public marketplace feed or sample public creator cards.
+- Private Vault / My Links empty states.
+- Creator form with file picker support in Android WebView.
+- Expiry choices: 24 hours, 2 days, 3 days, 5 days.
+- `Created by HAARIS MODS` credit.
+- GitHub Actions builds the Android **release variant** and uploads `LOCKIT-USER-release.apk`.
 
-## Project details
-- App label: LOCKIT
-- Package: `com.haarismod.lockit.user`
-- Version: `1.0.0` (prototype build)
-- Min Android: 6.0 (API 23)
-- Build: Android Gradle Plugin 8.7.3, Gradle 8.9, JDK 17
+## Important: backend is not connected yet
+The UI does not upload real files, generate real share links, authenticate users, charge payments, or enforce expiry yet. The form explicitly tells the user this. Do not distribute this as a working private file-sharing service.
 
-## Current limitations
-This is a buildable **UI prototype wrapper**, not the finished marketplace. Sample listings are demo content. Supabase Auth, real database reads, secure uploads, signed preview/download URLs, Cashfree order/webhook verification, expiry cleanup, and update scheduling/install flow are not implemented yet. Do not use it for real payments or private content until those features and security policies are completed and tested.
+The intended secure implementation is:
+1. Supabase Auth.
+2. A private Storage bucket (never public).
+3. An Edge Function that authenticates the creator and accepts upload metadata.
+4. Store a random share-token hash in the database, not a public object URL.
+5. Recipient access goes through an Edge Function that checks token, payment state if applicable, and `expires_at > now()` before returning a short-lived signed URL.
+6. Scheduled cleanup deletes both original and preview objects after expiry; access is denied immediately once expired.
+7. Never place a Supabase service-role or payment secret in the Android app.
 
-The Supabase project URL and publishable key previously supplied by the owner are not embedded in this starter because the UI has no Supabase client integration yet. The publishable key is safe for client use when RLS and backend policies are correctly configured; never put secret/service-role keys in the app.
+## Build from GitHub on mobile
+1. Create a **private** repository named `LOCKIT-USER`.
+2. Extract this ZIP and upload all files/folders to the repository root (not the ZIP file itself).
+3. Open the repository's Actions tab. Enable Actions if GitHub asks.
+4. Push to `main` or run `LOCKIT User Release Build` manually.
+5. Open the successful run → Artifacts → `LOCKIT-USER-RELEASE-APK`.
+6. Download and install `LOCKIT-USER-release.apk`.
 
-The admin app will be a separate Android project/repository after the user app is established.
+## Signing warning
+The workflow uses the runner's temporary debug signing key to sign the **release build variant** for install testing. The APK is a release-variant APK, not `app-debug.apk`, but this is NOT a permanent production signing identity. A future build from another runner may have a different signature and Android may reject it as an in-place update. Before public distribution, create a persistent upload keystore and configure it with GitHub Actions Secrets (`LOCKIT_KEYSTORE_BASE64`, `LOCKIT_KEYSTORE_PASSWORD`, `LOCKIT_KEY_ALIAS`, `LOCKIT_KEY_PASSWORD`), then change `signingConfig` to the persistent release signing config. Keep the keystore and passwords private and backed up.
+
+## App identity
+- Application ID: `com.haarismod.lockit.user`
+- App label: `LOCKIT`
+- Version: 1.1.0 (versionCode 2)
+- Creator credit: HAARIS MODS

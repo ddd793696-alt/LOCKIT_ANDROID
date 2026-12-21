@@ -1,2 +1,7 @@
-const dialog=document.getElementById('preview');if(dialog){document.querySelectorAll('.details').forEach(b=>b.addEventListener('click',()=>{document.getElementById('previewTitle').textContent=b.closest('.content').querySelector('.ct b').textContent;dialog.showModal()}));document.getElementById('close').addEventListener('click',()=>dialog.close());dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()})}
-const filters=[...document.querySelectorAll('[data-filter]')];filters.forEach(f=>f.addEventListener('click',()=>{filters.forEach(x=>x.classList.toggle('active',x===f));filter()}));const search=document.getElementById('search');if(search)search.addEventListener('input',filter);function filter(){const active=document.querySelector('[data-filter].active')?.dataset.filter||'All';const term=(search?.value||'').toLowerCase();document.querySelectorAll('.content').forEach(c=>{c.hidden=!((active==='All'||c.dataset.category===active)&&((c.dataset.search+' '+c.textContent).toLowerCase().includes(term)))})}
+document.addEventListener('DOMContentLoaded',()=>{
+ const file=document.getElementById('file'), fileName=document.getElementById('fileName');
+ if(file&&fileName) file.addEventListener('change',()=>{fileName.textContent=file.files&&file.files[0]?file.files[0].name:'Choose a file to upload';});
+ const form=document.getElementById('creatorForm');
+ if(form) form.addEventListener('submit',e=>{e.preventDefault();const msg=document.getElementById('formMessage');if(msg)msg.textContent='Secure upload is not connected yet. No file was uploaded, no public post was created, and no share link was generated.';});
+ const profile=document.getElementById('profileBtn');if(profile)profile.addEventListener('click',()=>location.href='profile.html');
+});

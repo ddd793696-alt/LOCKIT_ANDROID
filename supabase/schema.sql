@@ -115,9 +115,32 @@ for update to authenticated
 using (id = (select auth.uid()) and account_status = 'active')
 with check (id = (select auth.uid()) and account_status = 'active');
 
-create policy "published content visible" on public.locked_contents
-for select to anon, authenticated
-using (status = 'published' and expires_at > now() or creator_id = (select auth.uid()) or public.is_lockit_admin());
+-- Private-by-default: content rows are never exposed as a public marketplace feed.
+-- Creators can see their own records; admins can moderate all records.
+create policy "creator or admin reads content" on public.locked_contents
+for select to authenticated
+using (creator_id = (select auth.uid()) or public.is_lockit_admin());
+
+-- Share tokens are random, high-entropy bearer tokens. Store only SHA-256 hashes.
+-- The recipient must go through a trusted Edge Function which validates token,
+-- expiry and any purchase/recipient rules before issuing a short-lived signed URL.
+create table if not exists public.private_share_links (
+  id uuid primary key default gen_random_uuid(),
+  content_id uuid not null references public.locked_contents(id) on delete cascade,
+  creator_id uuid not null references public.profiles(id) on delete restrict,
+  token_hash text not null unique,
+  expires_at timestamptz not null,
+  revoked_at timestamptz,
+  created_at timestamptz not null default now(),
+  constraint share_expiry_max_five_days check (expires_at <= created_at + interval '5 days')
+);
+create index if not exists private_share_links_expiry_idx
+  on public.private_share_links(expires_at) where revoked_at is null;
+alter table public.private_share_links enable row level security;
+create policy "creator reads own private links" on public.private_share_links
+for select to authenticated
+using (creator_id = (select auth.uid()) or public.is_lockit_admin());
+-- No client insert/update/delete policy: trusted Edge Functions manage tokens.
 
 create policy "creator insert own content" on public.locked_contents
 for insert to authenticated

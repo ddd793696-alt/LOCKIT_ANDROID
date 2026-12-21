@@ -1,4 +1,4 @@
-name: LOCKIT Android Build
+name: LOCKIT User Release Build
 
 on:
   push:
@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build LOCKIT User APK
+  release:
+    name: Build LOCKIT User Release APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -27,13 +27,18 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+      - name: Build Android release variant
+        run: gradle --no-daemon assembleRelease
 
-      - name: Upload APK artifact
+      - name: Rename release APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/LOCKIT-USER-release.apk
+
+      - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: LOCKIT-USER-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: LOCKIT-USER-RELEASE-APK
+          path: dist/LOCKIT-USER-release.apk
           if-no-files-found: error
           retention-days: 14
