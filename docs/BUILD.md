@@ -1,0 +1,7 @@
+# GitHub mobile workflow
+
+1. Create a private GitHub repository named `LOCKIT-Android`.
+2. Upload the contents of this ZIP to the repository root (do not upload the ZIP as a single file).
+3. Open Actions and run `LOCKIT Android Release`.
+4. Without a persistent signing keystore the artifact is unsigned; it is not installable. Configure the four signing secrets described in README before expecting an installable APK.
+5. Reuse the same keystore for every later release.
