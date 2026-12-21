@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090914"><title>LOCKIT</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+<div class="app">
+<header class="top"><a class="logo" href="index.html"><b>L</b> LOCKIT</a><button class="avatar" id="profileBtn">U</button></header>
+<main>
+<section class="hero"><small>CREATOR MARKETPLACE</small><h1>Unlock the<br><em>extraordinary.</em></h1><p>Premium videos, music and digital files from independent creators.</p></section>
+<div class="search"><span>⌕</span><input id="search" placeholder="Search creators or content"></div>
+<div class="rowhead"><h2>Explore content</h2><span>PREVIEW FIRST</span></div>
+<div class="filters"><button class="active" data-filter="All">All</button><button data-filter="Video">Video</button><button data-filter="Music">Music</button><button data-filter="Documents">Documents</button></div>
+<div class="cards" id="cards">
+<article class="content" data-category="Video" data-search="cinematic creator video"><div class="art violet"><span>▶</span><label>VIDEO</label></div><div class="ct"><div><b>Cinematic Creator Pack</b><small>by Studio North</small></div><strong>₹99</strong></div><p>Preview available · Premium file locked</p><button class="secondary details">View details</button></article>
+<article class="content" data-category="Music" data-search="ambient original music"><div class="art blue"><span>♫</span><label>MUSIC</label></div><div class="ct"><div><b>Ambient Sound Collection</b><small>by Mellow Tracks</small></div><strong>₹49</strong></div><p>Preview available · Premium file locked</p><button class="secondary details">View details</button></article>
+<article class="content" data-category="Documents" data-search="creator pdf guide"><div class="art green"><span>▤</span><label>PDF</label></div><div class="ct"><div><b>Creator Starter Guide</b><small>by Learn Lab</small></div><strong>₹149</strong></div><p>Preview available · Premium file locked</p><button class="secondary details">View details</button></article>
+</div>
+<section class="panel"><small>CREATOR STUDIO</small><h2>Publish your own premium content</h2><p>Upload a file, set a price and choose an expiry of up to five days.</p><a class="primary" href="creator.html">Open Creator Studio</a></section>
+</main>
+<nav class="nav"><a class="chosen" href="index.html">⌂<small>Home</small></a><a href="creator.html">＋<small>Create</small></a><a href="library.html">▣<small>Library</small></a><a href="profile.html">◎<small>Profile</small></a></nav>
+</div>
+<dialog id="preview"><button class="x" id="close">×</button><small>CONTENT PREVIEW</small><h2 id="previewTitle">Premium content</h2><p>Preview-only sample. Secure purchase and unlock will be connected after backend and payment verification setup.</p><div class="locked">🔒 <b>Premium content locked</b><small>Original file remains private.</small></div><button class="primary" disabled>Unlock – payment setup pending</button></dialog>
+<script src="app.js"></script></body></html>
