@@ -33,15 +33,10 @@ jobs:
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
 
-          if [ ! -f "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
-          fi
-
-          if [ -z "$SDKMANAGER" ] || [ ! -f "$SDKMANAGER" ]; then
+          if [ -z "$SDKMANAGER" ]; then
             echo "Android SDK Manager not found"
             exit 1
           fi
@@ -51,7 +46,7 @@ jobs:
       - name: Accept Android SDK licenses
         shell: bash
         run: |
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses < <(yes)
 
       - name: Install Android SDK packages
         shell: bash
@@ -65,25 +60,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-
-      - name: Prepare signing key (optional)
-        shell: bash
-        env:
-          KEYSTORE_BASE64: ${{ secrets.LOCKIT_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.LOCKIT_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.LOCKIT_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.LOCKIT_KEY_PASSWORD }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/lockit-release.jks"
-            echo "LOCKIT_KEYSTORE_PATH=$GITHUB_WORKSPACE/lockit-release.jks" >> "$GITHUB_ENV"
-            echo "LOCKIT_STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "LOCKIT_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "LOCKIT_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
-            echo "LOCKIT_SIGNED=true" >> "$GITHUB_ENV"
-          else
-            echo "LOCKIT_SIGNED=false" >> "$GITHUB_ENV"
-          fi
 
       - name: Build Release APK
         run: gradle --no-daemon clean assembleRelease
@@ -102,11 +78,10 @@ jobs:
 
           cp "$APK_PATH" output/LOCKIT-release.apk
 
-          echo "SIGNING_KEY_PROVIDED=$LOCKIT_SIGNED" > output/BUILD_STATUS.txt
-
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: LOCKIT-Android-Release
           path: output/*
           if-no-files-found: error
+          
