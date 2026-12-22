@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import com.haarismod.lockit.data.SupabaseClient
 import com.haarismod.lockit.BuildConfig
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.storage.storage
 import io.github.jan.supabase.auth.providers.Google
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -196,7 +198,7 @@ private fun HomeContent(onCreate: () -> Unit) {
     var feedError by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         runCatching {
-            SupabaseClient.client.postgrest["lockit_files"].select {
+            SupabaseClient.client.from("lockit_files").select {
                 filter { eq("visibility", "public") }
             }.decodeList<LockitPublicFile>()
         }.onSuccess { publicFiles = it }.onFailure { feedError = it.message }
