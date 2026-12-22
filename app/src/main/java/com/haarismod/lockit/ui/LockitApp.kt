@@ -332,7 +332,9 @@ private fun CreateContent() {
                     if (ext !in category.extensions || !mimeMatchesCategory(category, file.mime, ext) || !magicMatchesCategory(category, bytes, ext)) error("The file content does not match the selected category.")
                     val fileId = UUID.randomUUID().toString()
                     val objectPath = "${session.user?.id}/$fileId.$ext"
-                    SupabaseClient.client.storage.from("lockit-files").upload(objectPath, bytes, upsert = false)
+                    SupabaseClient.client.storage.from("lockit-files").upload(objectPath, bytes) {
+    upsert = false
+                    }
                     generatedLink = try {
                         finalizeLockitUpload(session.accessToken, objectPath, title.trim(), category.name.lowercase(), visibility, file.mime, expiry)
                     } catch (error: Exception) {
