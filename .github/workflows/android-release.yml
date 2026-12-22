@@ -61,6 +61,27 @@ jobs:
         with:
           gradle-version: '8.13'
 
+      - name: Configure release signing (when secrets are available)
+        shell: bash
+        env:
+          LOCKIT_KEYSTORE_BASE64: ${{ secrets.LOCKIT_KEYSTORE_BASE64 }}
+          LOCKIT_STORE_PASSWORD: ${{ secrets.LOCKIT_STORE_PASSWORD }}
+          LOCKIT_KEY_ALIAS: ${{ secrets.LOCKIT_KEY_ALIAS }}
+          LOCKIT_KEY_PASSWORD: ${{ secrets.LOCKIT_KEY_PASSWORD }}
+        run: |
+          if [ -z "${LOCKIT_KEYSTORE_BASE64:-}" ]; then
+            echo "No release keystore configured; the Release APK will be unsigned."
+            exit 0
+          fi
+          KEYSTORE_PATH="$RUNNER_TEMP/lockit-release.jks"
+          printf '%s' "$LOCKIT_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          {
+            echo "LOCKIT_KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "LOCKIT_STORE_PASSWORD=$LOCKIT_STORE_PASSWORD"
+            echo "LOCKIT_KEY_ALIAS=$LOCKIT_KEY_ALIAS"
+            echo "LOCKIT_KEY_PASSWORD=$LOCKIT_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
       - name: Build Release APK
         run: gradle --no-daemon clean assembleRelease
 
