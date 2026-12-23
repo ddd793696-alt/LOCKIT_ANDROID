@@ -1,6 +1,8 @@
 # LOCKIT feature status (22 Dec 2026)
 
 ## Added in this update
+- Compose auth UI observes Supabase `sessionStatus` instead of relying on a one-time session snapshot; it waits for auth initialization and responds to completed OAuth/deep-link sign-in and sign-out.
+- Release workflow now requires all four signing secrets and verifies the generated APK signature before publishing the artifact.
 - Native Compose upload screen with Video, Audio, Photos, PDF, Documents and Apps (APK/AAB) categories.
 - Category-specific Android document picker filters, filename-extension/MIME checks, and client-side file-signature checks for common formats.
 - Authenticated `lockit-finalize-upload` Edge Function independently checks ownership, file extension/category, actual file signatures, and a 100 MB upload cap before creating file metadata and a hashed share token.

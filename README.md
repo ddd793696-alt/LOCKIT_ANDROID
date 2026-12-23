@@ -19,7 +19,7 @@ Google Client Secret must remain only in Supabase Dashboard > Authentication > P
 - Native dark/purple login screen with animated aurora background.
 - Glass-style cards and native bottom navigation.
 - Google OAuth launch via Supabase, PKCE flow and app deep-link handling.
-- Session check and sign-out.
+- Reactive Supabase session-state observation, initialization loading state, and sign-out.
 - Adaptive launcher icon resources for round and squircle launcher masks.
 - Home, Create, Links and Profile app shell.
 

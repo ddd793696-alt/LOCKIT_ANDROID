@@ -38,18 +38,32 @@ Deno.serve(async (req: Request) => {
     }
 
     const { data: file } = await admin.from("lockit_files")
-      .select("title,object_path,is_active,expires_at")
+      .select("title,object_path,category,mime_type,file_size,is_active,expires_at")
       .eq("id", link.file_id).maybeSingle();
     if (!file || !file.is_active || (file.expires_at && new Date(file.expires_at).getTime() <= Date.now())) {
       return new Response("File expired or unavailable", { status: 404, headers: cors });
     }
 
-    const { data: signed, error } = await admin.storage.from("lockit-files")
-      .createSignedUrl(file.object_path, 300, { download: file.title });
-    if (error || !signed) throw error ?? new Error("Signing failed");
+    const storage = admin.storage.from("lockit-files");
+    const { data: preview, error: previewError } = await storage.createSignedUrl(file.object_path, 300);
+    const { data: download, error: downloadError } = await storage.createSignedUrl(file.object_path, 300, { download: file.title });
+    if (previewError || !preview || downloadError || !download) throw previewError ?? downloadError ?? new Error("Signing failed");
 
-    if (req.method === "GET") return Response.redirect(signed.signedUrl, 302);
-    return new Response(JSON.stringify({ title: file.title, download_url: signed.signedUrl, url_expires_in_seconds: 300 }), {
+    if (req.method === "GET") {
+      const safeTitle = String(file.title).replace(/[&<>\"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'\"':"&quot;","'":"&#39;"}[c]!));
+      const media = file.category === "video"
+        ? `<video controls playsinline preload="metadata" src="${preview.signedUrl}"></video>`
+        : file.category === "photo"
+          ? `<img alt="${safeTitle}" src="${preview.signedUrl}" />`
+          : file.category === "audio"
+            ? `<audio controls preload="metadata" src="${preview.signedUrl}"></audio>`
+            : file.category === "pdf"
+              ? `<iframe title="${safeTitle}" src="${preview.signedUrl}" class="pdf"></iframe>`
+              : `<div class="file">${file.category.toUpperCase()} FILE<br/><small>${Math.ceil(file.file_size / 1024)} KB</small></div>`;
+      const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeTitle} · LOCKIT</title><style>body{margin:0;background:#090813;color:#fff;font:16px system-ui;padding:22px}.wrap{max-width:760px;margin:8vh auto;background:#211b35;border:1px solid #5b5077;border-radius:24px;padding:22px}h1{font-size:22px}video,img,.pdf{width:100%;max-height:65vh;object-fit:contain;background:#000;border-radius:14px}audio{width:100%}.file{padding:40px;text-align:center;background:#120f20;border-radius:14px;color:#c7b6ff}a{display:block;text-align:center;margin-top:22px;padding:17px;border-radius:16px;background:#b59aff;color:#171126;text-decoration:none;font-weight:700}</style></head><body><main class="wrap"><small>LOCKIT · PRIVATE SHARE</small><h1>${safeTitle}</h1>${media}<a href="${download.signedUrl}">Download</a></main></body></html>`;
+      return new Response(html, { headers: { ...cors, "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+    }
+    return new Response(JSON.stringify({ title: file.title, preview_url: preview.signedUrl, download_url: download.signedUrl, category: file.category, mime_type: file.mime_type, url_expires_in_seconds: 300 }), {
       headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
     });
   } catch {

@@ -6,6 +6,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import android.content.Intent
 import android.provider.OpenableColumns
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -45,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.haarismod.lockit.data.SupabaseClient
 import com.haarismod.lockit.BuildConfig
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.storage.storage
 import io.github.jan.supabase.auth.providers.Google
@@ -66,29 +70,51 @@ private val Muted = Color(0xFFAAA5BE)
 @Composable
 fun LockitApp() {
     var signedIn by remember { mutableStateOf(false) }
+    var authReady by remember { mutableStateOf(false) }
     var selected by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
+    // Observe the complete Supabase auth lifecycle. A one-time currentSessionOrNull()
+    // check can run before OAuth/deep-link processing finishes and leave the UI on Login.
     LaunchedEffect(Unit) {
-        signedIn = runCatching { SupabaseClient.client.auth.currentSessionOrNull() != null }.getOrDefault(false)
+        SupabaseClient.client.auth.sessionStatus.collect { status ->
+            when (status) {
+                SessionStatus.Initializing -> authReady = false
+                is SessionStatus.Authenticated -> {
+                    signedIn = true
+                    authReady = true
+                    message = null
+                }
+                is SessionStatus.NotAuthenticated -> {
+                    signedIn = false
+                    authReady = true
+                }
+                is SessionStatus.RefreshFailure -> {
+                    signedIn = false
+                    authReady = true
+                    message = "Your login session expired. Please sign in again."
+                }
+            }
+        }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Color(0xFF171426), primary = Purple, onPrimary = Color(0xFF171126), onBackground = Color.White, onSurface = Color.White)) {
         Box(Modifier.fillMaxSize().background(Night)) {
             MagicBackground()
-            AnimatedContent(targetState = signedIn, label = "auth") { logged ->
-                if (logged) {
-                    MainShell(selected, { selected = it }) {
+            AnimatedContent(targetState = authReady to signedIn, label = "auth") { authState ->
+                val (ready, logged) = authState
+                when {
+                    !ready -> AuthLoadingScreen()
+                    logged -> MainShell(selected, { selected = it }) {
                         scope.launch {
                             runCatching { SupabaseClient.client.auth.signOut() }
-                            signedIn = false
+                                .onFailure { message = it.message ?: "Sign out failed." }
                             selected = 0
                         }
                     }
-                } else {
-                    LoginScreen(busy, message) {
+                    else -> LoginScreen(busy, message) {
                         scope.launch {
                             busy = true
                             message = null
@@ -100,6 +126,21 @@ fun LockitApp() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AuthLoadingScreen() {
+    Column(
+        Modifier.fillMaxSize().systemBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        CircularProgressIndicator(color = Purple)
+        Spacer(Modifier.height(16.dp))
+        Text("Checking secure session…", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(24.dp))
+        Text("Created by HAARIS MODS", color = Color(0xFF77718D), fontSize = 10.sp)
     }
 }
 
@@ -225,11 +266,21 @@ private fun HomeContent(onCreate: () -> Unit) {
                     Text(file.category.uppercase(), color = Purple, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp)); Text(file.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text("Public LOCKIT upload", color = Muted, fontSize = 11.sp)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = {
-                        val openUrl = "${BuildConfig.SUPABASE_URL}/functions/v1/lockit-open-public-file?file_id=${file.id}"
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(openUrl)))
-                    }) { Text("Open public file") }
+                    Spacer(Modifier.height(10.dp))
+                    val previewUrl = "${BuildConfig.SUPABASE_URL}/functions/v1/lockit-open-public-file?file_id=${file.id}"
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth().height(if (file.category == "audio") 104.dp else 260.dp)
+                            .clip(RoundedCornerShape(16.dp)),
+                        factory = { viewContext ->
+                            WebView(viewContext).apply {
+                                settings.javaScriptEnabled = false
+                                settings.domStorageEnabled = false
+                                webViewClient = WebViewClient()
+                                loadUrl(previewUrl)
+                            }
+                        },
+                        update = { view -> if (view.url != previewUrl) view.loadUrl(previewUrl) }
+                    )
                 }
             }
         }
