@@ -7,6 +7,7 @@ on:
     branches: [ main ]
     paths:
       - 'app/**'
+      - 'supabase/**'
       - '*.gradle.kts'
       - 'gradle/**'
       - '.github/workflows/android-release.yml'
@@ -69,15 +70,13 @@ jobs:
           LOCKIT_KEY_ALIAS: ${{ secrets.LOCKIT_KEY_ALIAS }}
           LOCKIT_KEY_PASSWORD: ${{ secrets.LOCKIT_KEY_PASSWORD }}
         run: |
-          for name in LOCKIT_KEYSTORE_BASE64 LOCKIT_STORE_PASSWORD LOCKIT_KEY_ALIAS LOCKIT_KEY_PASSWORD; do
-            if [ -z "${!name:-}" ]; then
-              echo "Missing required GitHub Actions secret: $name"
-              exit 1
-            fi
-          done
+          set -euo pipefail
+          if [ -z "${LOCKIT_KEYSTORE_BASE64:-}" ] || [ -z "${LOCKIT_STORE_PASSWORD:-}" ] || [ -z "${LOCKIT_KEY_ALIAS:-}" ] || [ -z "${LOCKIT_KEY_PASSWORD:-}" ]; then
+            echo "Required LOCKIT release-signing secrets are missing. Configure all four repository secrets."
+            exit 1
+          fi
           KEYSTORE_PATH="$RUNNER_TEMP/lockit-release.jks"
           printf '%s' "$LOCKIT_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-          test -s "$KEYSTORE_PATH"
           {
             echo "LOCKIT_KEYSTORE_PATH=$KEYSTORE_PATH"
             echo "LOCKIT_STORE_PASSWORD=$LOCKIT_STORE_PASSWORD"
@@ -88,23 +87,22 @@ jobs:
       - name: Build Release APK
         run: gradle --no-daemon clean assembleRelease
 
-      - name: Verify release APK signature
-        shell: bash
-        run: |
-          APK_PATH="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f | head -n 1)"
-          if [ -z "$APK_PATH" ]; then
-            echo "Release APK not found"
-            exit 1
-          fi
-          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          "$APKSIGNER" verify --verbose "$APK_PATH"
-
       - name: Prepare APK artifact
         shell: bash
         run: |
           mkdir -p output
+
           APK_PATH="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -type f | head -n 1)"
+
+          if [ -z "$APK_PATH" ]; then
+            echo "Release APK not found"
+            exit 1
+          fi
+
           cp "$APK_PATH" output/LOCKIT-release.apk
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then echo "apksigner not found"; exit 1; fi
+          "$APKSIGNER" verify --verbose output/LOCKIT-release.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

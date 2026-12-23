@@ -72,12 +72,19 @@ Deno.serve(async (req: Request) => {
     const token = btoa(String.fromCharCode(...tokenBytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
     const tokenHashBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
     const tokenHash = Array.from(new Uint8Array(tokenHashBytes)).map((v)=>v.toString(16).padStart(2,"0")).join("");
+    const shareUrl = `${url}/functions/v1/lockit-resolve-share-link?token=${token}`;
     const { error: linkError } = await admin.from("lockit_share_links").insert({ file_id: fileId, owner_id: userId, token_hash: tokenHash, expires_at: expiresAt });
     if (linkError) {
       await admin.from("lockit_files").delete().eq("id", fileId);
       throw linkError;
     }
-    return new Response(JSON.stringify({ file_id: fileId, share_url: `${url}/functions/v1/lockit-resolve-share-link?token=${token}`, expires_at: expiresAt }), {
+    const { error: saveError } = await admin.from("lockit_files").update({ share_url: shareUrl }).eq("id", fileId).eq("owner_id", userId);
+    if (saveError) {
+      await admin.from("lockit_share_links").delete().eq("file_id", fileId);
+      await admin.from("lockit_files").delete().eq("id", fileId);
+      throw saveError;
+    }
+    return new Response(JSON.stringify({ file_id: fileId, share_url: shareUrl, expires_at: expiresAt }), {
       status: 200, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
     });
   } catch (error) {

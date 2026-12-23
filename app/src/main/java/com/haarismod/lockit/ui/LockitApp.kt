@@ -1,519 +1,301 @@
 package com.haarismod.lockit.ui
 
-import androidx.compose.animation.AnimatedContent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import android.net.Uri
-import android.content.Intent
-import android.provider.OpenableColumns
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.haarismod.lockit.data.SupabaseClient
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
 import com.haarismod.lockit.BuildConfig
+import com.haarismod.lockit.data.SupabaseClient
 import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.status.SessionStatus
-import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.storage.storage
 import io.github.jan.supabase.auth.providers.Google
-import kotlinx.coroutines.launch
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
-import java.util.UUID
+import kotlinx.serialization.Serializable
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 import org.json.JSONObject
 
 private val Night = Color(0xFF090813)
 private val Purple = Color(0xFFB59AFF)
-private val Violet = Color(0xFF7854E8)
 private val Muted = Color(0xFFAAA5BE)
 
-@Composable
-fun LockitApp() {
-    var signedIn by remember { mutableStateOf(false) }
-    var authReady by remember { mutableStateOf(false) }
-    var selected by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+@Serializable private data class LockitFile(
+    val id: String, val title: String, val category: String, val visibility: String,
+    @SerialName("object_path") val objectPath: String,
+    @SerialName("mime_type") val mimeType: String = "application/octet-stream",
+    @SerialName("file_size") val fileSize: Long = 0,
+    @SerialName("share_url") val shareUrl: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("created_at") val createdAt: String? = null
+)
+@Serializable private data class PublicFile(val id:String,val title:String,val category:String,val mimeType:String="application/octet-stream",val previewUrl:String="")
+@Serializable private data class LockitProfile(@SerialName("user_id") val userId:String,val username:String="",val bio:String="",@SerialName("avatar_url") val avatarUrl:String?=null)
+private data class Picked(val uri:Uri,val name:String,val mime:String,val size:Long)
+private enum class Category(val label:String,val mime:Array<String>,val ext:Set<String>){
+    VIDEO("Video",arrayOf("video/*"),setOf("mp4","webm","mov","m4v")), AUDIO("Audio",arrayOf("audio/*"),setOf("mp3","m4a","aac","wav","ogg","flac")), PHOTO("Photos",arrayOf("image/*"),setOf("jpg","jpeg","png","webp","heic")), PDF("PDF",arrayOf("application/pdf"),setOf("pdf")), DOCUMENT("Documents",arrayOf("*/*"),setOf("doc","docx","xls","xlsx","ppt","pptx","txt","csv","rtf")), APP("Apps",arrayOf("application/vnd.android.package-archive","application/octet-stream"),setOf("apk","aab"))
+}
 
-    // Observe the complete Supabase auth lifecycle. A one-time currentSessionOrNull()
-    // check can run before OAuth/deep-link processing finishes and leave the UI on Login.
-    LaunchedEffect(Unit) {
-        SupabaseClient.client.auth.sessionStatus.collect { status ->
-            when (status) {
-                SessionStatus.Initializing -> authReady = false
-                is SessionStatus.Authenticated -> {
-                    signedIn = true
-                    authReady = true
-                    message = null
-                }
-                is SessionStatus.NotAuthenticated -> {
-                    signedIn = false
-                    authReady = true
-                }
-                is SessionStatus.RefreshFailure -> {
-                    signedIn = false
-                    authReady = true
-                    message = "Your login session expired. Please sign in again."
-                }
-            }
-        }
-    }
-
-    MaterialTheme(colorScheme = darkColorScheme(background = Night, surface = Color(0xFF171426), primary = Purple, onPrimary = Color(0xFF171126), onBackground = Color.White, onSurface = Color.White)) {
+@Composable fun LockitApp(){
+    var logged by remember { mutableStateOf(false) }; var selected by remember { mutableIntStateOf(0) }; var busy by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
+    val scope= rememberCoroutineScope()
+    LaunchedEffect(Unit){ SupabaseClient.client.auth.sessionStatus.collect { status -> logged = SupabaseClient.client.auth.currentSessionOrNull()!=null } }
+    MaterialTheme(colorScheme=darkColorScheme(background=Night,surface=Color(0xFF171426),primary=Purple,onPrimary=Night)) {
         Box(Modifier.fillMaxSize().background(Night)) {
-            MagicBackground()
-            AnimatedContent(targetState = authReady to signedIn, label = "auth") { authState ->
-                val (ready, logged) = authState
-                when {
-                    !ready -> AuthLoadingScreen()
-                    logged -> MainShell(selected, { selected = it }) {
-                        scope.launch {
-                            runCatching { SupabaseClient.client.auth.signOut() }
-                                .onFailure { message = it.message ?: "Sign out failed." }
-                            selected = 0
-                        }
+            if(!logged) LoginScreen(busy,error){ scope.launch { busy=true;error=null;runCatching{SupabaseClient.client.auth.signInWith(Google)}.onFailure{error=it.message};busy=false } }
+            else MainShell(selected,{selected=it}) { scope.launch { SupabaseClient.client.auth.signOut();logged=false;selected=0 } }
+        }
+    }
+}
+
+@Composable private fun GlassCard(content:@Composable ColumnScope.()->Unit){ Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xAA29223F),Color(0x77302A4B)))).border(1.dp,Color(0x445F567C),RoundedCornerShape(26.dp)).padding(18.dp),content=content) }
+@Composable private fun LoginScreen(busy:Boolean,error:String?,onLogin:()->Unit){ Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.SpaceBetween,horizontalAlignment=Alignment.CenterHorizontally){ Text("L O C K I T",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold); Column(horizontalAlignment=Alignment.CenterHorizontally){Text("Your files.\nYour control.",color=Color.White,fontSize=34.sp,fontWeight=FontWeight.Bold);Text("Create private links. Share only with people you choose.",color=Muted)};GlassCard{Button(onClick=onLogin,enabled=!busy,modifier=Modifier.fillMaxWidth()){if(busy)CircularProgressIndicator(Modifier.size(18.dp)) else Text("Continue with Google")};error?.let{Text(it,color=Color.Red)} };Text("Created by HAARIS MODS",color=Muted,fontSize=11.sp)} }
+
+@Composable private fun MainShell(selected:Int,onSelect:(Int)->Unit,onLogout:()->Unit){
+    val labels=listOf("Home","Create","Public Feed","Links","Profile"); val icons=listOf(Icons.Default.Home,Icons.Default.Add,Icons.Default.Public,Icons.Default.Link,Icons.Default.Person)
+    Scaffold(containerColor=Color.Transparent,bottomBar={NavigationBar(containerColor=Color(0xEE100D1D)){labels.forEachIndexed{i,label->NavigationBarItem(selected==i,{onSelect(i)},{Icon(icons[i],null)},{Text(label,fontSize=9.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Purple,selectedTextColor=Purple,indicatorColor=Color(0x443D2D68),unselectedIconColor=Muted,unselectedTextColor=Muted))}}}){pad->Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=18.dp)){Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(Purple),Alignment.Center){Text("L",color=Night,fontSize=24.sp,fontWeight=FontWeight.Black)};Spacer(Modifier.width(10.dp));Text("LOCKIT",color=Color.White,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Spacer(Modifier.weight(1f));Text("HAARIS MODS",color=Muted,fontSize=9.sp)};Box(Modifier.weight(1f)){when(selected){0->HomeScreen{onSelect(2)};1->CreateScreen();2->PublicFeedScreen();3->LinksScreen();else->ProfileScreen(onLogout)}}}}
+}
+
+@Composable private fun HomeScreen(openFeed:()->Unit){Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)){Text("LOCKIT SPACE",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Text("Share your files.\nSet your rules.",color=Color.White,fontSize=31.sp,fontWeight=FontWeight.Bold);Text("Choose Public for discovery or Private for link-only access.",color=Muted);GlassCard{Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.CloudUpload,null,tint=Purple);Spacer(Modifier.width(10.dp));Column{Text("Upload a file",fontWeight=FontWeight.Bold,color=Color.White);Text("Private sharing and public discovery",color=Muted,fontSize=12.sp)}}};Button(onClick=openFeed,modifier=Modifier.fillMaxWidth()){Text("Explore All Public Feed")};Text("Private uploads are only available through their share links.",color=Muted,fontSize=12.sp)}}
+
+@Composable private fun PublicFeedScreen(){
+    val context = LocalContext.current
+    var files by remember{mutableStateOf<List<LockitFile>>(emptyList())};var urls by remember{mutableStateOf<Map<String,String>>(emptyMap())};var downloads by remember{mutableStateOf<Map<String,String>>(emptyMap())};var loading by remember{mutableStateOf(true)};var message by remember{mutableStateOf<String?>(null)}
+    LaunchedEffect(Unit){loading=true;runCatching{SupabaseClient.client.from("lockit_files").select{filter{eq("visibility","public");eq("is_active",true)}}.decodeList<LockitFile>()}.onSuccess{files=it}.onFailure{message=it.message};loading=false}
+    LaunchedEffect(files){files.forEach{f->runCatching{fetchPublicPreview(f.id)}.onSuccess{urls=urls+(f.id to it.first);downloads=downloads+(f.id to it.second)}}}
+    Column(Modifier.fillMaxSize()){Text("ALL PUBLIC FEED",color=Purple,fontSize=11.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Spacer(Modifier.height(10.dp));when{loading->CircularProgressIndicator(color=Purple);message!=null->Text("Feed error: $message",color=Muted);files.isEmpty()->Text("No public uploads yet.",color=Muted);else->LazyColumn(verticalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(bottom=18.dp)){items(files,key={it.id}){f->GlassCard{Text(categoryBadge(f),color=Purple,fontWeight=FontWeight.Bold,fontSize=10.sp);Spacer(Modifier.height(8.dp));Text(f.title,color=Color.White,fontWeight=FontWeight.Bold);val u=urls[f.id];if(u!=null)MediaPreview(f.category,u) else if(f.category in setOf("video","photo","audio","pdf"))LinearProgressIndicator(Modifier.fillMaxWidth(),color=Purple);else Text("${f.category.uppercase()} file",color=Muted,fontSize=12.sp);if(f.category=="pdf"&&u!=null)OutlinedButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(u)))}){Text("Open PDF preview")};downloads[f.id]?.let{download->OutlinedButton(onClick={context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(download)))}){Text("Download")}};Text("Public LOCKIT upload",color=Muted,fontSize=10.sp)}}}}}
+}
+private fun categoryBadge(f:LockitFile)=when(f.category){"app"->if(f.objectPath.endsWith(".aab"))"AAB" else "APK";"audio"->f.objectPath.substringAfterLast('.',"AUDIO").uppercase();"document"->f.objectPath.substringAfterLast('.',"DOCUMENT").uppercase();"pdf"->"PDF";"photo"->"PHOTO";"video"->"VIDEO";else->f.category.uppercase()}
+@Composable private fun MediaPreview(category:String,url:String){when(category){"video"->AndroidView(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)),factory={ctx->VideoView(ctx).apply{setVideoURI(Uri.parse(url));setOnPreparedListener{it.isLooping=false;start()}}});"photo"->AsyncImage(model=url,contentDescription="Photo preview",modifier=Modifier.fillMaxWidth().heightIn(max=360.dp).clip(RoundedCornerShape(16.dp)));"audio"->AndroidView(Modifier.fillMaxWidth().height(70.dp),factory={ctx->android.widget.MediaController(ctx).let{controller->android.widget.VideoView(ctx).apply{setMediaController(controller);setVideoURI(Uri.parse(url))}}});"pdf"->Text("PDF preview is available through the secure share page.",color=Muted,fontSize=12.sp)}}
+private suspend fun fetchPublicPreview(id:String):Pair<String, String> = withContext(Dispatchers.IO){val c=URL("${BuildConfig.SUPABASE_URL}/functions/v1/lockit-open-public-file?file_id=$id&format=json").openConnection() as HttpURLConnection;c.connectTimeout=20000;c.readTimeout=30000;c.setRequestProperty("apikey",BuildConfig.SUPABASE_PUBLISHABLE_KEY);try{val code=c.responseCode;val raw=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()};if(code !in 200..299)error(raw);JSONObject(raw).let{it.getString("preview_url") to it.getString("download_url")}}finally{c.disconnect()}}
+
+@Composable private fun CreateScreen(){val context=LocalContext.current;val scope=rememberCoroutineScope();var cat by remember{mutableStateOf(Category.VIDEO)};var visibility by remember{mutableStateOf("private")};var expiry by remember{mutableIntStateOf(1)};var title by remember{mutableStateOf("")};var picked by remember{mutableStateOf<Picked?>(null)};var busy by remember{mutableStateOf(false)};var status by remember{mutableStateOf<String?>(null)};var link by remember{mutableStateOf<String?>(null)}
+ val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null){val name=queryName(context,uri)?:"upload";val ext=name.substringAfterLast('.',"").lowercase();val mime=context.contentResolver.getType(uri)?:"application/octet-stream";if(ext !in cat.ext){status="Wrong file type for ${cat.label}.";picked=null}else{val size=context.contentResolver.openAssetFileDescriptor(uri,"r")?.use{it.length}?:-1L;picked=Picked(uri,name,mime,size);title=name.substringBeforeLast('.',name);status=null;link=null}}}
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("CREATE CONTENT",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Upload & share",color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold);GlassCard{var expanded by remember{mutableStateOf(false)};Text("FILE CATEGORY",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold);Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()){Text(cat.label);Spacer(Modifier.weight(1f));Text("⌄")};DropdownMenu(expanded,{expanded=false}){Category.entries.forEach{DropdownMenuItem(text={Text(it.label)},onClick={cat=it;picked=null;expanded=false})}}};OutlinedButton(onClick={picker.launch(cat.mime)},modifier=Modifier.fillMaxWidth()){Text(picked?.name?:"Choose file")}};GlassCard{OutlinedTextField(title,{title=it.take(120)},label={Text("File title")},modifier=Modifier.fillMaxWidth());Text("Visibility",color=Color.White,fontWeight=FontWeight.Bold);Row{FilterChip(visibility=="private",{visibility="private"},{Text("Private")});Spacer(Modifier.width(8.dp));FilterChip(visibility=="public",{visibility="public"},{Text("Public")})};Text("Private files stay out of the public feed.",color=Muted,fontSize=11.sp);Text("Expiry",color=Color.White);Row{listOf(1,2,3,5).forEach{d->FilterChip(expiry==d,{expiry=d},{Text(if(d==1)"24h" else "${d}d")})}}};status?.let{Text(it,color=Color(0xFFFFA9B5),fontSize=12.sp)};Button(enabled=!busy,onClick={val f=picked;if(f==null||title.isBlank()){status="Choose a file and enter a title.";return@Button};busy=true;scope.launch{try{val session=SupabaseClient.client.auth.currentSessionOrNull()?:error("Please sign in again");val bytes=withContext(Dispatchers.IO){context.contentResolver.openInputStream(f.uri)?.use{it.readBytes()}?:error("Cannot read file")};if(bytes.size>100*1024*1024)error("Maximum file size is 100 MB");val ext=f.name.substringAfterLast('.',"").lowercase();if(ext !in cat.ext || !magicMatchesCategory(cat,bytes,ext))error("File content does not match the selected category.");val id=UUID.randomUUID().toString();val ownerId=session.user?.id?:error("Session user missing");val path="$ownerId/$id.${f.name.substringAfterLast('.',"").lowercase()}";SupabaseClient.client.storage.from("lockit-files").upload(path,bytes){upsert=false};link=finalizeUpload(session.accessToken,path,title,cat.name.lowercase(),visibility,f.mime,expiry);status="Upload successful. Share link generated."}catch(e:Exception){status="Upload failed: ${e.message}"}finally{busy=false}}},modifier=Modifier.fillMaxWidth()){if(busy)CircularProgressIndicator(Modifier.size(18.dp))else Text("Upload & generate link")};link?.let{GlassCard{Text("SHARE LINK",color=Purple,fontWeight=FontWeight.Bold);Text(it,color=Color.White,fontSize=11.sp);Row{OutlinedButton(onClick={copyText(context,it)}){Text("Copy")};Button(onClick={shareText(context,it)}){Text("Share")}}}}}}
+
+private suspend fun finalizeUpload(token:String,path:String,title:String,category:String,visibility:String,mime:String,days:Int)=withContext(Dispatchers.IO){val c=URL("${BuildConfig.SUPABASE_URL}/functions/v1/lockit-finalize-upload").openConnection() as HttpURLConnection;c.requestMethod="POST";c.doOutput=true;c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("apikey",BuildConfig.SUPABASE_PUBLISHABLE_KEY);c.setRequestProperty("Authorization","Bearer $token");try{val body=JSONObject().put("object_path",path).put("title",title).put("category",category).put("visibility",visibility).put("mime_type",mime).put("expiry_days",days).toString();c.outputStream.use{it.write(body.toByteArray())};val code=c.responseCode;val raw=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()};val j=JSONObject(raw);if(code !in 200..299)error(j.optString("error","Upload failed"));j.getString("share_url")}finally{c.disconnect()}}
+
+private suspend fun createShareLink(token: String, fileId: String): String = withContext(Dispatchers.IO) {
+    val c = URL("${BuildConfig.SUPABASE_URL}/functions/v1/lockit-create-share-link").openConnection() as HttpURLConnection
+    c.requestMethod = "POST"; c.doOutput = true
+    c.setRequestProperty("Content-Type", "application/json")
+    c.setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+    c.setRequestProperty("Authorization", "Bearer $token")
+    try {
+        c.outputStream.use { it.write(JSONObject().put("file_id", fileId).toString().toByteArray()) }
+        val code = c.responseCode
+        val raw = (if (code in 200..299) c.inputStream else c.errorStream).bufferedReader().use { it.readText() }
+        val json = JSONObject(raw)
+        if (code !in 200..299) error(json.optString("error", "Could not create link"))
+        json.getString("share_url")
+    } finally { c.disconnect() }
+}
+
+@Composable private fun LinksScreen() {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var rows by remember { mutableStateOf<List<LockitFile>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<LockitFile?>(null) }
+    var newTitle by remember { mutableStateOf("") }
+    var replacing by remember { mutableStateOf<LockitFile?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+
+    val replacePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = replacing
+        if (uri != null && target != null) {
+            scope.launch {
+                runCatching {
+                    val name = queryName(context, uri) ?: error("File name unavailable")
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    val allowed = when (target.category) {
+                        "video" -> setOf("mp4", "webm", "mov", "m4v")
+                        "audio" -> setOf("mp3", "m4a", "aac", "wav", "ogg", "flac")
+                        "photo" -> setOf("jpg", "jpeg", "png", "webp", "heic")
+                        "pdf" -> setOf("pdf")
+                        "document" -> setOf("doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "rtf")
+                        else -> setOf("apk", "aab")
                     }
-                    else -> LoginScreen(busy, message) {
-                        scope.launch {
-                            busy = true
-                            message = null
-                            runCatching { SupabaseClient.client.auth.signInWith(Google) }
-                                .onFailure { message = it.message ?: "Google sign-in could not start." }
-                            busy = false
+                    if (ext !in allowed) error("Replacement must use the same file category")
+                    val bytes = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Cannot read file")
+                    }
+                    if (bytes.isEmpty() || bytes.size > 100 * 1024 * 1024) error("File must be between 1 byte and 100 MB")
+                    val user = SupabaseClient.client.auth.currentSessionOrNull()?.user ?: error("Sign in again")
+                    val newPath = "${user.id}/${UUID.randomUUID()}.$ext"
+                    SupabaseClient.client.storage.from("lockit-files").upload(newPath, bytes) { upsert = false }
+                    SupabaseClient.client.from("lockit_files").update({
+                        set("object_path", newPath)
+                        set("mime_type", context.contentResolver.getType(uri) ?: "application/octet-stream")
+                        set("file_size", bytes.size.toLong())
+                    }) { filter { eq("id", target.id) } }
+                    runCatching { SupabaseClient.client.storage.from("lockit-files").delete(target.objectPath) }
+                    refresh++
+                }.onFailure { message = it.message }
+                replacing = null
+            }
+        }
+    }
+
+    LaunchedEffect(refresh) {
+        loading = true
+        runCatching {
+            SupabaseClient.client.from("lockit_files").select { order(column = "created_at", order = Order.DESCENDING) }.decodeList<LockitFile>()
+        }.onSuccess { rows = it }.onFailure { message = it.message }
+        loading = false
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Text("YOUR LINKS", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text("My uploads", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        if (loading) CircularProgressIndicator(color = Purple)
+        message?.let { Text(it, color = Color(0xFFFF9BAA)) }
+        if (!loading && rows.isEmpty()) Text("Your uploads will appear here.", color = Muted)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+            items(rows, key = { it.id }) { file ->
+                GlassCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(categoryBadge(file), color = Purple, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                            Text(file.title, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("${file.visibility.uppercase()} · ${file.expiresAt ?: "No expiry"}", color = Muted, fontSize = 10.sp)
                         }
+                        TextButton(onClick = { editing = file; newTitle = file.title }) { Text("Edit") }
+                    }
+                    if (!file.shareUrl.isNullOrBlank()) {
+                        Text(file.shareUrl, color = Muted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row {
+                            OutlinedButton(onClick = { copyText(context, file.shareUrl) }) { Text("Copy") }
+                            OutlinedButton(onClick = { shareText(context, file.shareUrl) }) { Text("Share") }
+                        }
+                    } else {
+                        Text("No active share link. Generate a fresh link for this upload.", color = Muted, fontSize = 11.sp)
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    val session = SupabaseClient.client.auth.currentSessionOrNull() ?: error("Sign in again")
+                                    val newLink = createShareLink(session.accessToken, file.id)
+                                    rows = rows.map { if (it.id == file.id) it.copy(shareUrl = newLink) else it }
+                                }.onFailure { message = it.message }
+                            }
+                        }) { Text("Generate link") }
+                    }
+                    Row {
+                        TextButton(onClick = { replacing = file }) { Text("Replace file") }
+                        TextButton(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    SupabaseClient.client.from("lockit_share_links").update({ set("revoked_at", java.time.Instant.now().toString()) }) { filter { eq("file_id", file.id) } }
+                                    SupabaseClient.client.from("lockit_files").update({ set("share_url", "") }) { filter { eq("id", file.id) } }
+                                    refresh++
+                                }.onFailure { message = it.message }
+                            }
+                        }) { Text("Revoke link") }
+                        TextButton(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    SupabaseClient.client.from("lockit_files").delete { filter { eq("id", file.id) } }
+                                    SupabaseClient.client.storage.from("lockit-files").delete(file.objectPath)
+                                    refresh++
+                                }.onFailure { message = it.message }
+                            }
+                        }) { Text("Delete", color = Color(0xFFFF9BAA)) }
                     }
                 }
             }
         }
     }
-}
 
-@Composable
-private fun AuthLoadingScreen() {
-    Column(
-        Modifier.fillMaxSize().systemBarsPadding(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        CircularProgressIndicator(color = Purple)
-        Spacer(Modifier.height(16.dp))
-        Text("Checking secure session…", color = Muted, fontSize = 13.sp)
-        Spacer(Modifier.height(24.dp))
-        Text("Created by HAARIS MODS", color = Color(0xFF77718D), fontSize = 10.sp)
-    }
-}
-
-@Composable
-private fun MagicBackground() {
-    val transition = rememberInfiniteTransition(label = "aurora")
-    val x1 by transition.animateFloat(0.08f, 0.8f, infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "x1")
-    val y1 by transition.animateFloat(0.12f, 0.72f, infiniteRepeatable(tween(11000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "y1")
-    val x2 by transition.animateFloat(0.9f, 0.2f, infiniteRepeatable(tween(12000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "x2")
-    Canvas(Modifier.fillMaxSize()) {
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF090813), Color(0xFF100B20), Color(0xFF080711))))
-        drawCircle(Brush.radialGradient(listOf(Color(0x777C4DDF), Color.Transparent)), size.minDimension * 0.52f, androidx.compose.ui.geometry.Offset(size.width * x1, size.height * y1))
-        drawCircle(Brush.radialGradient(listOf(Color(0x5550B6D5), Color.Transparent)), size.minDimension * 0.48f, androidx.compose.ui.geometry.Offset(size.width * x2, size.height * 0.78f))
-        drawCircle(Color(0x227D65C9), size.minDimension * 0.34f, androidx.compose.ui.geometry.Offset(size.width * 0.52f, size.height * 0.48f), style = Stroke(width = 1.2.dp.toPx()))
-    }
-}
-
-@Composable
-private fun GlassCard(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
-            .background(Brush.linearGradient(listOf(Color(0xAA29223F), Color(0x77302A4B), Color(0x55201D32))))
-            .border(1.dp, Brush.linearGradient(listOf(Color(0x66D7C8FF), Color(0x224E466B))), RoundedCornerShape(30.dp))
-            .padding(22.dp), content = content
+    if (replacing != null) AlertDialog(
+        onDismissRequest = { replacing = null },
+        title = { Text("Replace file") },
+        text = { Text("Choose a replacement file. The existing share link will continue to point to the new file.") },
+        confirmButton = { TextButton(onClick = { replacePicker.launch(arrayOf("*/*")) }) { Text("Choose file") } },
+        dismissButton = { TextButton(onClick = { replacing = null }) { Text("Cancel") } }
+    )
+    if (editing != null) AlertDialog(
+        onDismissRequest = { editing = null },
+        title = { Text("Edit title") },
+        text = { OutlinedTextField(newTitle, { newTitle = it }, label = { Text("Title") }) },
+        confirmButton = {
+            TextButton(onClick = {
+                val file = editing!!
+                scope.launch {
+                    runCatching {
+                        SupabaseClient.client.from("lockit_files").update({ set("title", newTitle) }) { filter { eq("id", file.id) } }
+                        refresh++
+                    }.onFailure { message = it.message }
+                    editing = null
+                }
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } }
     )
 }
 
-@Composable
-private fun LoginScreen(busy: Boolean, message: String?, onGoogle: () -> Unit) {
-    val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(0.96f, 1.04f, infiniteRepeatable(tween(1900), RepeatMode.Reverse), label = "pulseScale")
-    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 26.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(17.dp)).background(Brush.linearGradient(listOf(Purple, Violet))), Alignment.Center) { Text("L", color = Night, fontSize = 28.sp, fontWeight = FontWeight.Black) }
-            Spacer(Modifier.width(12.dp))
-            Text("L O C K I T", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-            Spacer(Modifier.weight(1f))
-            Text("PRIVATE • SECURE", color = Muted, fontSize = 9.sp, letterSpacing = 1.4.sp)
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(168.dp).scale(pulse).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0x665F44A7), Color(0x22261C43), Color.Transparent))), Alignment.Center) {
-                Box(Modifier.size(112.dp).clip(RoundedCornerShape(38.dp)).background(Brush.linearGradient(listOf(Color(0xFFE0D1FF), Color(0xFF8B68F4)))), Alignment.Center) { Icon(Icons.Default.Security, contentDescription = "LOCKIT secure", tint = Color(0xFF211637), modifier = Modifier.size(58.dp)) }
-                Box(Modifier.size(150.dp).border(1.dp, Color(0x447F69B7), CircleShape))
-            }
-            Spacer(Modifier.height(28.dp))
-            Text("Your files.\nYour control.", color = Color.White, fontSize = 35.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(12.dp))
-            Text("Create private links. Share only with the people you choose.", color = Muted, fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
-        }
-        GlassCard {
-            Text("WELCOME TO LOCKIT", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            Spacer(Modifier.height(8.dp))
-            Text("Sign in to your private space", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(18.dp))
-            Button(onClick = onGoogle, enabled = !busy, modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(20.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF5F1FF), contentColor = Color(0xFF211936))) {
-                if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else { Text("G", fontSize = 22.sp, fontWeight = FontWeight.Black); Spacer(Modifier.width(12.dp)); Text("Continue with Google", fontWeight = FontWeight.Bold, fontSize = 15.sp) }
-            }
-            if (message != null) { Spacer(Modifier.height(10.dp)); Text(message, color = Color(0xFFFFA6B5), fontSize = 12.sp) }
-            Spacer(Modifier.height(14.dp))
-            Text("By continuing, you agree to use LOCKIT responsibly.", color = Muted, fontSize = 10.sp, textAlign = TextAlign.Center)
-        }
-        Text("Created by HAARIS MODS", color = Color(0xFF77718D), fontSize = 11.sp, letterSpacing = 1.sp)
-    }
-}
+@Composable private fun ProfileScreen(onLogout:()->Unit){val scope=rememberCoroutineScope();val user=SupabaseClient.client.auth.currentSessionOrNull()?.user;var username by remember{mutableStateOf("")};var bio by remember{mutableStateOf("")};var avatar by remember{mutableStateOf("")};var status by remember{mutableStateOf<String?>(null)};var loaded by remember{mutableStateOf(false)};var avatarBusy by remember{mutableStateOf(false)};val context=LocalContext.current;val avatarPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null&&user!=null){scope.launch{avatarBusy=true;runCatching{val mime=context.contentResolver.getType(uri)?:"image/jpeg";if(!mime.startsWith("image/"))error("Choose an image file");val bytes=withContext(Dispatchers.IO){context.contentResolver.openInputStream(uri)?.use{it.readBytes()}?:error("Cannot read image")};if(bytes.size>5*1024*1024)error("Profile image must be under 5 MB");val ext=when(mime){"image/png"->"png";"image/webp"->"webp";else->"jpg"};val path="${user.id}/avatar.$ext";SupabaseClient.client.storage.from("lockit-avatars").upload(path,bytes){upsert=true};avatar="${BuildConfig.SUPABASE_URL}/storage/v1/object/public/lockit-avatars/$path?updated=${System.currentTimeMillis()}";status="Photo selected. Tap Save profile."}.onFailure{status=it.message};avatarBusy=false}}}
+ LaunchedEffect(user?.id){if(user!=null)runCatching{SupabaseClient.client.from("lockit_profiles").select{filter{eq("user_id",user.id)}}.decodeList<LockitProfile>().firstOrNull()}.onSuccess{p->if(p!=null){username=p.username;bio=p.bio;avatar=p.avatarUrl.orEmpty()}}.onFailure{status=it.message};loaded=true}
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("ACCOUNT",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Your profile",color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold);GlassCard{if(avatar.isNotBlank())AsyncImage(model=avatar,contentDescription="Profile photo",modifier=Modifier.size(88.dp).clip(CircleShape));else Box(Modifier.size(88.dp).clip(CircleShape).background(Purple),Alignment.Center){Text(username.take(1).uppercase().ifBlank{"L"},color=Night,fontSize=30.sp,fontWeight=FontWeight.Bold)};Text(user?.email?:"LOCKIT account",color=Muted,fontSize=12.sp);OutlinedTextField(username,{username=it.take(32)},label={Text("Username")},modifier=Modifier.fillMaxWidth());OutlinedTextField(bio,{bio=it.take(160)},label={Text("Bio")},modifier=Modifier.fillMaxWidth(),minLines=3);OutlinedTextField(avatar,{avatar=it},label={Text("Profile image URL")},modifier=Modifier.fillMaxWidth());Text("Choose a photo or paste an image URL.",color=Muted,fontSize=10.sp);OutlinedButton(onClick={avatarPicker.launch(arrayOf("image/*"))},modifier=Modifier.fillMaxWidth(),enabled=!avatarBusy){Text(if(avatarBusy)"Uploading photo…" else "Choose profile photo")};Button(enabled=loaded,onClick={scope.launch{runCatching{val p=LockitProfile(user!!.id,username,bio,avatar.ifBlank{null});SupabaseClient.client.from("lockit_profiles").insert(p, upsert = true, onConflict = "user_id");status="Profile saved."}.onFailure{status=it.message}}},modifier=Modifier.fillMaxWidth()){Text("Save profile")};status?.let{Text(it,color=Purple,fontSize=12.sp)};OutlinedButton(onClick=onLogout,modifier=Modifier.fillMaxWidth()){Text("Log out")}};Text("Created by HAARIS MODS",color=Muted,fontSize=10.sp)}}
 
-@Composable
-private fun MainShell(selected: Int, onSelect: (Int) -> Unit, onLogout: () -> Unit) {
-    Scaffold(containerColor = Color.Transparent, bottomBar = {
-        NavigationBar(containerColor = Color(0xDD100D1D), tonalElevation = 0.dp) {
-            val labels = listOf("Home", "Create", "Links", "Profile")
-            val icons = listOf(Icons.Default.Home, Icons.Default.Add, Icons.Default.Link, Icons.Default.Person)
-            labels.forEachIndexed { i, label ->
-                NavigationBarItem(selected = selected == i, onClick = { onSelect(i) }, icon = { Icon(icons[i], contentDescription = label) }, label = { Text(label) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = Purple, selectedTextColor = Purple, indicatorColor = Color(0x443D2D68), unselectedIconColor = Muted, unselectedTextColor = Muted))
-            }
-        }
-    }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).systemBarsPadding().padding(horizontal = 22.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(42.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(Purple, Violet))), Alignment.Center) { Text("L", color = Night, fontWeight = FontWeight.Black, fontSize = 24.sp) }
-                Spacer(Modifier.width(12.dp)); Text("LOCKIT", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp); Spacer(Modifier.weight(1f)); Text("HAARIS MODS", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
-            }
-            when (selected) {
-                0 -> HomeContent { onSelect(1) }
-                1 -> CreateContent()
-                2 -> LinksContent()
-                else -> ProfileContent(onLogout)
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeContent(onCreate: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var publicFiles by remember { mutableStateOf<List<LockitPublicFile>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-    var feedError by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        runCatching {
-            SupabaseClient.client.from("lockit_files").select {
-                filter { eq("visibility", "public") }
-            }.decodeList<LockitPublicFile>()
-        }.onSuccess { publicFiles = it }.onFailure { feedError = it.message }
-        loading = false
-    }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("LOCKIT SPACE", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-        Text("Share your files.\nSet your rules.", color = Color.White, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold)
-        Text("Choose Public for discovery or Private for link-only access.", color = Muted, fontSize = 14.sp, lineHeight = 21.sp)
-        GlassCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.CloudUpload, contentDescription = null, tint = Purple, modifier = Modifier.size(38.dp))
-                Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text("Upload a file", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp); Text("Strict category checks + share link", color = Muted, fontSize = 12.sp) }
-            }
-            Spacer(Modifier.height(16.dp)); Button(onClick = onCreate, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp)) { Text("Create upload") }
-        }
-        Text("PUBLIC DISCOVER", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-        when {
-            loading -> CircularProgressIndicator(Modifier.size(24.dp), color = Purple)
-            feedError != null -> Text("Public feed could not load. ${feedError}", color = Muted, fontSize = 12.sp)
-            publicFiles.isEmpty() -> Text("No public uploads yet.", color = Muted, fontSize = 13.sp)
-            else -> publicFiles.forEach { file ->
-                GlassCard {
-                    Text(file.category.uppercase(), color = Purple, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp)); Text(file.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    Text("Public LOCKIT upload", color = Muted, fontSize = 11.sp)
-                    Spacer(Modifier.height(10.dp))
-                    val previewUrl = "${BuildConfig.SUPABASE_URL}/functions/v1/lockit-open-public-file?file_id=${file.id}"
-                    AndroidView(
-                        modifier = Modifier.fillMaxWidth().height(if (file.category == "audio") 104.dp else 260.dp)
-                            .clip(RoundedCornerShape(16.dp)),
-                        factory = { viewContext ->
-                            WebView(viewContext).apply {
-                                settings.javaScriptEnabled = false
-                                settings.domStorageEnabled = false
-                                webViewClient = WebViewClient()
-                                loadUrl(previewUrl)
-                            }
-                        },
-                        update = { view -> if (view.url != previewUrl) view.loadUrl(previewUrl) }
-                    )
-                }
-            }
-        }
-        GlassCard {
-            Text("PRIVATE", color = Color(0xFFE2C477), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("Private uploads stay out of the public feed. Only their share links can resolve them.", color = Color.White, fontSize = 13.sp)
-        }
-        Spacer(Modifier.height(12.dp))
-    }
-}
-
-private enum class LockitCategory(val label: String, val mimeTypes: Array<String>, val extensions: Set<String>) {
-    VIDEO("Video", arrayOf("video/*"), setOf("mp4", "webm", "mov", "m4v")),
-    AUDIO("Audio", arrayOf("audio/*"), setOf("mp3", "m4a", "aac", "wav", "ogg", "flac")),
-    PHOTO("Photos", arrayOf("image/*"), setOf("jpg", "jpeg", "png", "webp", "heic")),
-    PDF("PDF", arrayOf("application/pdf"), setOf("pdf")),
-    DOCUMENT("Documents", arrayOf("application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/plain", "text/csv", "application/rtf"), setOf("doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "rtf")),
-    APP("Apps", arrayOf("application/vnd.android.package-archive", "application/octet-stream"), setOf("apk", "aab"))
-}
-
-@Serializable
-private data class LockitPublicFile(
-    val id: String,
-    val title: String,
-    val category: String,
-    @SerialName("created_at") val createdAt: String? = null
-)
-
-private data class PickedLockitFile(val uri: Uri, val name: String, val mime: String, val size: Long)
-
-@Composable
-private fun CreateContent() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    var category by remember { mutableStateOf(LockitCategory.VIDEO) }
-    var visibility by remember { mutableStateOf("private") }
-    var expiry by remember { mutableStateOf(1) }
-    var title by remember { mutableStateOf("") }
-    var picked by remember { mutableStateOf<PickedLockitFile?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
-    var generatedLink by remember { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-            val name = queryDisplayName(context, uri) ?: "upload"
-            val size = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-            val ext = name.substringAfterLast('.', "").lowercase()
-            val valid = ext in category.extensions && mimeMatchesCategory(category, mime, ext)
-            if (!valid) { picked = null; status = "Wrong file type. ${category.label} category only accepts ${category.extensions.joinToString().uppercase()} files." }
-            else { picked = PickedLockitFile(uri, name, mime, size); title = name.substringBeforeLast('.', name); status = null; generatedLink = null }
-        }
-    }
-
-    Text("CREATE CONTENT", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-    Spacer(Modifier.height(8.dp)); Text("Upload & share", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(16.dp))
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GlassCard {
-            Text("1 · FILE CATEGORY", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            var expanded by remember { mutableStateOf(false) }
-            Box {
-                OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(category.label, modifier = Modifier.weight(1f)); Text("⌄") }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    LockitCategory.entries.forEach { item -> DropdownMenuItem(text = { Text(item.label) }, onClick = { category = item; picked = null; status = null; expanded = false }) }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = { picker.launch(category.mimeTypes) }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.CloudUpload, null); Spacer(Modifier.width(8.dp)); Text(if (picked == null) "Choose ${category.label} file" else "Change file") }
-            picked?.let { Text("Selected: ${it.name}", color = Color(0xFFB9E8C5), fontSize = 12.sp) }
-        }
-        GlassCard {
-            Text("2 · CONTENT DETAILS", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp)); OutlinedTextField(value = title, onValueChange = { title = it.take(120) }, label = { Text("File title") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            Spacer(Modifier.height(10.dp)); Text("Visibility", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = visibility == "private", onClick = { visibility = "private" }, label = { Icon(Icons.Default.Lock, null); Spacer(Modifier.width(4.dp)); Text("Private") })
-                FilterChip(selected = visibility == "public", onClick = { visibility = "public" }, label = { Icon(Icons.Default.Public, null); Spacer(Modifier.width(4.dp)); Text("Public") })
-            }
-            Text(if (visibility == "private") "Private: hidden from all feeds; link-only access." else "Public: appears in public feed and has a share link.", color = Muted, fontSize = 11.sp)
-            Spacer(Modifier.height(10.dp)); Text("Link / file expiry", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf(1, 2, 3, 5).forEach { days -> FilterChip(selected = expiry == days, onClick = { expiry = days }, label = { Text(if (days == 1) "24h" else "${days}d") }) }
-            }
-        }
-        if (status != null) Text(status!!, color = Color(0xFFFFB4BE), fontSize = 12.sp)
-        Button(onClick = {
-            val file = picked
-            if (file == null || title.isBlank()) { status = "Select a valid file and enter a title."; return@Button }
-            busy = true; status = "Uploading securely…"; generatedLink = null
-            scope.launch {
-                try {
-                    val session = SupabaseClient.client.auth.currentSessionOrNull() ?: error("Please sign in again.")
-                    if (file.size > 100L * 1024L * 1024L) error("This build supports files up to 100 MB per upload.")
-                    val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(file.uri)?.use { it.readBytes() } ?: error("Cannot read selected file") }
-                    if (bytes.size > 100 * 1024 * 1024) error("This build supports files up to 100 MB per upload.")
-                    val ext = file.name.substringAfterLast('.', "").lowercase()
-                    if (ext !in category.extensions || !mimeMatchesCategory(category, file.mime, ext) || !magicMatchesCategory(category, bytes, ext)) error("The file content does not match the selected category.")
-                    val fileId = UUID.randomUUID().toString()
-                    val objectPath = "${session.user?.id}/$fileId.$ext"
-                    SupabaseClient.client.storage.from("lockit-files").upload(objectPath, bytes) {
-    upsert = false
-                    }
-                    generatedLink = try {
-                        finalizeLockitUpload(session.accessToken, objectPath, title.trim(), category.name.lowercase(), visibility, file.mime, expiry)
-                    } catch (error: Exception) {
-                        runCatching { SupabaseClient.client.storage.from("lockit-files").delete(objectPath) }
-                        throw error
-                    }
-                    status = if (visibility == "public") "Published. Your public file has a share link." else "Uploaded privately. It is hidden from the public feed."
-                } catch (e: Exception) { status = "Upload failed: ${e.message ?: "Please try again."}" }
-                finally { busy = false }
-            }
-        }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp)) {
-            if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Upload & generate link")
-        }
-        generatedLink?.let { link ->
-            GlassCard {
-                Text("YOUR SHARE LINK", color = Color(0xFFB9E8C5), fontWeight = FontWeight.Bold)
-                Text(link, color = Color.White, fontSize = 11.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cm.setPrimaryClip(android.content.ClipData.newPlainText("LOCKIT link", link)); status = "Link copied." }) { Text("Copy") }
-                    Button(onClick = { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), "Share LOCKIT link")) }) { Text("Share") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LinksContent() {
-    Text("YOUR LINKS", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-    Spacer(Modifier.height(8.dp)); Text("Share links", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(16.dp)); GlassCard {
-        Text("New links are generated after each successful upload.", color = Color.White, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp)); Text("This screen is prepared for link history. Current links are shown immediately in the Create screen after upload.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-    }
-}
-
-private suspend fun finalizeLockitUpload(
-    accessToken: String,
-    objectPath: String,
-    title: String,
-    category: String,
-    visibility: String,
-    mimeType: String,
-    expiryDays: Int
-): String = withContext(Dispatchers.IO) {
-    val connection = (URL("${BuildConfig.SUPABASE_URL}/functions/v1/lockit-finalize-upload").openConnection() as HttpURLConnection).apply {
-        requestMethod = "POST"
-        connectTimeout = 30_000
-        readTimeout = 60_000
-        doOutput = true
-        setRequestProperty("Content-Type", "application/json")
-        setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-        setRequestProperty("Authorization", "Bearer $accessToken")
-    }
-    try {
-        val body = JSONObject().apply {
-            put("object_path", objectPath)
-            put("title", title)
-            put("category", category)
-            put("visibility", visibility)
-            put("mime_type", mimeType)
-            put("expiry_days", expiryDays)
-        }.toString()
-        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-        val responseCode = connection.responseCode
-        val responseText = (if (responseCode in 200..299) connection.inputStream else connection.errorStream)
-            ?.bufferedReader()?.use { it.readText() }.orEmpty()
-        val json = runCatching { JSONObject(responseText) }.getOrElse { JSONObject() }
-        if (responseCode !in 200..299) error(json.optString("error", "Server rejected the file."))
-        json.getString("share_url")
-    } finally {
-        connection.disconnect()
-    }
-}
-
-private fun queryDisplayName(context: android.content.Context, uri: Uri): String? =
-    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) cursor.getString(0) else null
-    }
-
-private fun mimeMatchesCategory(category: LockitCategory, mime: String, ext: String): Boolean = when (category) {
-    LockitCategory.VIDEO -> mime.startsWith("video/") || ext in setOf("mp4", "webm", "mov", "m4v") && mime == "application/octet-stream"
-    LockitCategory.AUDIO -> mime.startsWith("audio/") || ext in setOf("mp3", "m4a", "aac", "wav", "ogg", "flac") && mime == "application/octet-stream"
-    LockitCategory.PHOTO -> mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "heic") && mime == "application/octet-stream"
-    LockitCategory.PDF -> mime == "application/pdf" || (ext == "pdf" && mime == "application/octet-stream")
-    LockitCategory.DOCUMENT -> ext in category.extensions && (mime == "application/octet-stream" || mime.startsWith("text/") || mime.startsWith("application/"))
-    LockitCategory.APP -> ext in setOf("apk", "aab")
-}
-
-private fun magicMatchesCategory(category: LockitCategory, bytes: ByteArray, ext: String): Boolean {
+private fun magicMatchesCategory(category: Category, bytes: ByteArray, ext: String): Boolean {
     fun starts(vararg values: Int) = bytes.size >= values.size && values.indices.all { (bytes[it].toInt() and 0xFF) == values[it] }
     fun containsAscii(value: String, from: Int = 0, count: Int = minOf(bytes.size, 64)): Boolean {
         if (bytes.size < from + value.length) return false
-        val text = bytes.copyOfRange(from, minOf(bytes.size, from + count)).toString(Charsets.ISO_8859_1)
-        return text.contains(value)
+        return bytes.copyOfRange(from, minOf(bytes.size, from + count)).toString(Charsets.ISO_8859_1).contains(value)
     }
     return when (category) {
-        LockitCategory.PDF -> containsAscii("%PDF-", 0, 16)
-        LockitCategory.PHOTO -> when (ext) {
-            "jpg", "jpeg" -> starts(0xFF, 0xD8, 0xFF)
-            "png" -> starts(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
-            "webp" -> starts(0x52, 0x49, 0x46, 0x46) && containsAscii("WEBP", 8, 16)
-            "heic" -> containsAscii("ftyp", 4, 16)
-            else -> false
-        }
-        LockitCategory.VIDEO -> containsAscii("ftyp", 4, 20) || starts(0x1A, 0x45, 0xDF, 0xA3)
-        LockitCategory.AUDIO -> when (ext) {
-            "mp3" -> starts(0x49, 0x44, 0x33) || (bytes.size > 1 && (bytes[0].toInt() and 0xFF) == 0xFF && (bytes[1].toInt() and 0xE0) == 0xE0)
-            "m4a", "aac" -> containsAscii("ftyp", 4, 20) || starts(0xFF, 0xF1) || starts(0xFF, 0xF9)
-            "wav" -> starts(0x52, 0x49, 0x46, 0x46) && containsAscii("WAVE", 8, 16)
-            "ogg" -> starts(0x4F, 0x67, 0x67, 0x53)
-            "flac" -> starts(0x66, 0x4C, 0x61, 0x43)
-            else -> false
-        }
-        LockitCategory.APP -> (ext == "apk" || ext == "aab") && starts(0x50, 0x4B, 0x03, 0x04)
-        LockitCategory.DOCUMENT -> when (ext) {
-            "doc", "xls", "ppt" -> starts(0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1)
-            "docx", "xlsx", "pptx" -> starts(0x50, 0x4B, 0x03, 0x04)
-            "rtf" -> containsAscii("{\\rtf", 0, 16)
-            "txt", "csv" -> bytes.isNotEmpty() && bytes.take(128).all { (it.toInt() and 0xFF) >= 9 || it == 9.toByte() || it == 10.toByte() || it == 13.toByte() }
-            else -> false
-        }
+        Category.PDF -> containsAscii("%PDF-", 0, 16)
+        Category.PHOTO -> when (ext) { "jpg", "jpeg" -> starts(0xFF,0xD8,0xFF); "png" -> starts(0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A); "webp" -> starts(0x52,0x49,0x46,0x46) && containsAscii("WEBP",8,16); "heic" -> containsAscii("ftyp",4,16); else -> false }
+        Category.VIDEO -> containsAscii("ftyp",4,24) || starts(0x1A,0x45,0xDF,0xA3)
+        Category.AUDIO -> when(ext){"mp3"->starts(0x49,0x44,0x33)||(bytes.size>1&&(bytes[0].toInt() and 0xFF)==0xFF&&(bytes[1].toInt() and 0xE0)==0xE0);"wav"->starts(0x52,0x49,0x46,0x46)&&containsAscii("WAVE",8,16);"ogg"->starts(0x4F,0x67,0x67,0x53);"flac"->starts(0x66,0x4C,0x61,0x43);"aac"->starts(0xFF,0xF1)||starts(0xFF,0xF9);else->containsAscii("ftyp",4,24)}
+        Category.APP -> starts(0x50,0x4B,0x03,0x04)
+        Category.DOCUMENT -> when(ext){"doc","xls","ppt"->starts(0xD0,0xCF,0x11,0xE0,0xA1,0xB1,0x1A,0xE1);"docx","xlsx","pptx"->starts(0x50,0x4B,0x03,0x04);"rtf"->containsAscii("{\\rtf",0,16);"txt","csv"->bytes.isNotEmpty()&&bytes.take(128).all{(it.toInt() and 0xFF)>=9||it==9.toByte()||it==10.toByte()||it==13.toByte()};else->false}
     }
 }
 
-@Composable
-private fun ProfileContent(onLogout: () -> Unit) {
-    Text("ACCOUNT", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-    Spacer(Modifier.height(8.dp)); Text("Your profile", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.height(18.dp))
-    GlassCard { Text("LOCKIT account", color = Color.White, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(8.dp)); Text("Google account session is managed by Supabase Auth.", color = Muted, fontSize = 13.sp); Spacer(Modifier.height(18.dp)); OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) { Text("Sign out") } }
-}
+private fun queryName(context:Context,uri:Uri):String?=context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0)else null}
+private fun copyText(context:Context,value:String){val cm=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager;cm.setPrimaryClip(ClipData.newPlainText("LOCKIT link",value))}
+private fun shareText(context:Context,value:String){context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,value),"Share LOCKIT link"))}

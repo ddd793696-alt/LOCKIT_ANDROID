@@ -19,7 +19,7 @@ Google Client Secret must remain only in Supabase Dashboard > Authentication > P
 - Native dark/purple login screen with animated aurora background.
 - Glass-style cards and native bottom navigation.
 - Google OAuth launch via Supabase, PKCE flow and app deep-link handling.
-- Reactive Supabase session-state observation, initialization loading state, and sign-out.
+- Session check and sign-out.
 - Adaptive launcher icon resources for round and squircle launcher masks.
 - Home, Create, Links and Profile app shell.
 
@@ -54,3 +54,15 @@ When Google OAuth publishing status is Testing, only emails added under Google A
 See `docs/FEATURE_STATUS.md` for exact implementation status and remaining release gaps. The upload screen now includes Public/Private selection, six file categories, client-side type/signature checks, private-bucket upload, generated share links, and a public feed query. The Supabase project also has the `lockit-finalize-upload`, `lockit-resolve-share-link`, and `lockit-open-public-file` Edge Functions deployed.
 
 **This is not yet a production-complete release.** Automatic expired-object deletion, link-history/revocation UI, recipient binding, admin/moderation, deeper archive validation/malware scanning, and payment processing remain outstanding. The finalization function verifies common signatures server-side; do not treat filename or MIME checks alone as a security boundary.
+
+
+## LOCKIT 1.1.0 update
+- Five-tab navigation: Home, Create, Public Feed, Links, Profile.
+- Public feed fetches signed preview URLs and renders video/photo/audio previews instead of showing raw HTML source.
+- Owner upload history with copy/share, title editing, file replacement, link revocation, and delete actions.
+- Editable profile username, bio, and avatar image URL.
+- Secure-window flag blocks normal Android screenshots and screen recording in the app (external camera capture cannot be prevented).
+- Supabase migration adds owner-only profile data and stores new share URLs for owner link history.
+
+### Build and test 1.1.0
+Run the `LOCKIT Android Release` GitHub Actions workflow after pushing this source. The workflow requires all four signing secrets (`LOCKIT_KEYSTORE_BASE64`, `LOCKIT_STORE_PASSWORD`, `LOCKIT_KEY_ALIAS`, `LOCKIT_KEY_PASSWORD`) and verifies the produced APK signature before publishing the artifact. See `docs/FEATURE_STATUS.md` for feature scope and limitations.
