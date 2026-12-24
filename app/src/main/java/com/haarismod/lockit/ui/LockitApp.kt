@@ -75,7 +75,8 @@ private val Muted = Color(0xFFAAA5BE)
 
 @Serializable private data class LockitFile(
     val id: String, val title: String, val category: String, val visibility: String,
-    @SerialName("owner_id") val ownerId: String = "",\n    @SerialName("object_path") val objectPath: String,
+    @SerialName("owner_id") val ownerId: String = "",
+    @SerialName("object_path") val objectPath: String,
     @SerialName("mime_type") val mimeType: String = "application/octet-stream",
     @SerialName("file_size") val fileSize: Long = 0,
     @SerialName("share_url") val shareUrl: String? = null,
@@ -129,7 +130,8 @@ private enum class Category(val label:String,val mime:Array<String>,val ext:Set<
 @Composable private fun PublicFeedScreen() {
     val context = LocalContext.current
     var files by remember { mutableStateOf<List<LockitFile>>(emptyList()) }
-    var previews by remember { mutableStateOf<Map<String, Pair<String, String>>>(emptyMap()) }\n    var creatorProfiles by remember { mutableStateOf<Map<String, LockitProfile>>(emptyMap()) }
+    var previews by remember { mutableStateOf<Map<String, Pair<String, String>>>(emptyMap()) }
+    var creatorProfiles by remember { mutableStateOf<Map<String, LockitProfile>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
