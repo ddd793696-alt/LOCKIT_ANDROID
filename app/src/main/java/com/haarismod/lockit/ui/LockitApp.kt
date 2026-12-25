@@ -21,6 +21,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Stroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -92,7 +94,7 @@ private val Muted = Color(0xFFB9A9AC)
 @Serializable private data class PublicCreatorProfile(@SerialName("user_id") val userId:String,val username:String="",@SerialName("avatar_url") val avatarUrl:String?=null)
 private data class Picked(val uri:Uri,val name:String,val mime:String,val size:Long)
 private enum class Category(val label:String,val mime:Array<String>,val ext:Set<String>){
-    VIDEO("Video",arrayOf("video/mp4","video/webm","video/quicktime"),setOf("mp4","webm","mov","m4v")), AUDIO("Audio",arrayOf("audio/mpeg","audio/mp4","audio/aac","audio/wav","audio/ogg","audio/flac"),setOf("mp3","m4a","aac","wav","ogg","flac")), PHOTO("Photos",arrayOf("image/jpeg","image/png","image/webp","image/heic"),setOf("jpg","jpeg","png","webp","heic")), PDF("PDF",arrayOf("application/pdf"),setOf("pdf")), DOCUMENT("Documents",arrayOf("application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.ms-powerpoint","application/vnd.openxmlformats-officedocument.presentationml.presentation","text/plain","text/csv","application/rtf"),setOf("doc","docx","xls","xlsx","ppt","pptx","txt","csv","rtf")), APP("Apps",arrayOf("application/vnd.android.package-archive","application/octet-stream"),setOf("apk","aab"))
+    VIDEO("Video",arrayOf("video/mp4","video/webm","video/quicktime"),setOf("mp4","webm","mov","m4v")), AUDIO("Audio",arrayOf("audio/mpeg","audio/mp4","audio/aac","audio/wav","audio/ogg","audio/flac"),setOf("mp3","m4a","aac","wav","ogg","flac")), PHOTO("Photos",arrayOf("image/jpeg","image/png","image/webp","image/heic"),setOf("jpg","jpeg","png","webp","heic")), PDF("PDF",arrayOf("application/pdf"),setOf("pdf")), DOCUMENT("Documents",arrayOf("application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.ms-powerpoint","application/vnd.openxmlformats-officedocument.presentationml.presentation","text/plain","text/csv","application/rtf"),setOf("doc","docx","xls","xlsx","ppt","pptx","txt","csv","rtf")), APP("Apps",arrayOf("application/vnd.android.package-archive"),setOf("apk"))
 }
 
 @Composable fun LockitApp(){
@@ -109,16 +111,36 @@ private enum class Category(val label:String,val mime:Array<String>,val ext:Set<
 }
 
 @Composable private fun AnimatedBackdrop(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "lockit-background")
-    val drift by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(16000), RepeatMode.Reverse), label = "drift")
-    val pulse by transition.animateFloat(0.78f, 1f, infiniteRepeatable(tween(6000), RepeatMode.Reverse), label = "pulse")
+    val transition = rememberInfiniteTransition(label = "lockit-red-motion")
+    val drift by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(8500), RepeatMode.Reverse), label = "red-drift")
+    val pulse by transition.animateFloat(0.72f, 1.08f, infiniteRepeatable(tween(4200), RepeatMode.Reverse), label = "red-pulse")
+    val wave by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(12500), RepeatMode.Reverse), label = "red-wave")
     Canvas(modifier) {
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF080405), Color(0xFF21070C), Color(0xFF090607))))
-        val radius = size.minDimension * 0.52f * pulse
-        val first = Offset(size.width * (0.12f + 0.16f * drift), size.height * 0.20f)
-        val second = Offset(size.width * (0.88f - 0.15f * drift), size.height * 0.76f)
-        drawCircle(Brush.radialGradient(listOf(Color(0x55FF2038), Color.Transparent), first, radius), radius, first)
-        drawCircle(Brush.radialGradient(listOf(Color(0x44A80D22), Color.Transparent), second, radius), radius * 1.15f, second)
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF050304), Color(0xFF180309), Color(0xFF080406))))
+        val radius = size.minDimension * 0.66f * pulse
+        val p1 = Offset(size.width * (0.08f + 0.30f * drift), size.height * (0.20f + 0.05f * wave))
+        val p2 = Offset(size.width * (0.92f - 0.26f * drift), size.height * (0.72f - 0.06f * wave))
+        drawCircle(Brush.radialGradient(listOf(Color(0x77FF1738), Color(0x22C90025), Color.Transparent), p1, radius), radius, p1)
+        drawCircle(Brush.radialGradient(listOf(Color(0x66FF263F), Color(0x18B50020), Color.Transparent), p2, radius * 0.92f), radius, p2)
+        val ribbon = Path().apply {
+            moveTo(-size.width * 0.15f, size.height * (0.42f + 0.08f * wave))
+            cubicTo(size.width * (0.22f + 0.10f * drift), size.height * 0.22f,
+                size.width * (0.58f - 0.08f * drift), size.height * 0.66f,
+                size.width * 1.15f, size.height * (0.40f - 0.08f * wave))
+        }
+        drawPath(ribbon, Brush.linearGradient(listOf(Color.Transparent, Color(0x66FF1738), Color(0x22FF5367), Color.Transparent)), style = Stroke(width = size.minDimension * 0.12f))
+        val ribbon2 = Path().apply {
+            moveTo(-size.width * 0.1f, size.height * (0.78f - 0.06f * drift))
+            cubicTo(size.width * 0.28f, size.height * (0.56f + 0.05f * wave),
+                size.width * 0.72f, size.height * (0.96f - 0.06f * wave),
+                size.width * 1.1f, size.height * 0.70f)
+        }
+        drawPath(ribbon2, Brush.linearGradient(listOf(Color.Transparent, Color(0x44E0002D), Color(0x55FF3045), Color.Transparent)), style = Stroke(width = size.minDimension * 0.075f))
+        for (i in 0..10) {
+            val x = size.width * (((i * 0.137f + drift * 0.18f) % 1f))
+            val y = size.height * (((i * 0.173f + wave * 0.12f) % 1f))
+            drawCircle(Color(0x66FF5266), radius = 2.2f + (i % 3) * 1.1f, center = Offset(x, y))
+        }
     }
 }
 
@@ -301,7 +323,7 @@ private suspend fun fetchPublicPreview(id:String):Pair<String, String> = withCon
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null){val name=queryName(context,uri)?:"upload";val ext=name.substringAfterLast('.',"").lowercase();val mime=context.contentResolver.getType(uri)?:"application/octet-stream";if(ext !in cat.ext){status="Wrong file type for ${cat.label}.";picked=null}else{val size=context.contentResolver.openAssetFileDescriptor(uri,"r")?.use{it.length}?:-1L;picked=Picked(uri,name,mime,size);title=name.substringBeforeLast('.',name);status=null;link=null}}}
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("CREATE CONTENT",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Upload & share",color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold);GlassCard{var expanded by remember{mutableStateOf(false)};Text("FILE CATEGORY",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold);Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()){Text(cat.label);Spacer(Modifier.weight(1f));Text("⌄")};DropdownMenu(expanded,{expanded=false}){Category.entries.forEach{DropdownMenuItem(text={Text(it.label)},onClick={cat=it;picked=null;expanded=false})}}};OutlinedButton(onClick={picker.launch(cat.mime)},modifier=Modifier.fillMaxWidth()){Text(picked?.name?:"Choose file")}};GlassCard{OutlinedTextField(title,{title=it.take(120)},label={Text("File title")},modifier=Modifier.fillMaxWidth());Text("Visibility",color=Color.White,fontWeight=FontWeight.Bold);Row{FilterChip(visibility=="private",{visibility="private"},{Text("Private")});Spacer(Modifier.width(8.dp));FilterChip(visibility=="public",{visibility="public"},{Text("Public")})};Text("Private files stay out of the public feed.",color=Muted,fontSize=11.sp);Text("Expiry",color=Color.White);Row{listOf(1,2,3,5).forEach{d->FilterChip(expiry==d,{expiry=d},{Text(if(d==1)"24h" else "${d}d")})}}};status?.let{Text(it,color=Color(0xFFFFA9B5),fontSize=12.sp)};Button(enabled=!busy,onClick={val f=picked;if(f==null||title.isBlank()){status="Choose a file and enter a title.";return@Button};busy=true;scope.launch{var uploadedPath:String?=null;try{val session=SupabaseClient.client.auth.currentSessionOrNull()?:error("Please sign in again");if(f.size>50L*1024*1024)error("Maximum file size is 50 MB for stable mobile uploads");val bytes=withContext(Dispatchers.IO){context.contentResolver.openInputStream(f.uri)?.use{it.readBytes()}?:error("Cannot read file")};if(bytes.isEmpty())error("Selected file is empty");if(bytes.size>50*1024*1024)error("Maximum file size is 50 MB for stable mobile uploads");val ext=f.name.substringAfterLast('.',"").lowercase();if(ext !in cat.ext || !magicMatchesCategory(cat,bytes,ext))error("File content does not match the selected category.");val id=UUID.randomUUID().toString();val ownerId=session.user?.id?:error("Session user missing");val path="$ownerId/$id.${f.name.substringAfterLast('.',"").lowercase()}";uploadedPath=path;SupabaseClient.client.storage.from("lockit-files").upload(path,bytes){upsert=false};link=finalizeUpload(session.accessToken,path,title,cat.name.lowercase(),visibility,f.mime,expiry);status="Upload successful. Share link generated."}catch(e:Exception){uploadedPath?.let{path->runCatching{SupabaseClient.client.storage.from("lockit-files").delete(path)}};status="Upload failed: ${e.message ?: e::class.simpleName ?: "Unknown error"}. Check connection and try again."}finally{busy=false}}},modifier=Modifier.fillMaxWidth()){if(busy)CircularProgressIndicator(Modifier.size(18.dp))else Text("Upload & generate link")};link?.let{GlassCard{Text("SHARE LINK",color=Purple,fontWeight=FontWeight.Bold);Text(it,color=Color.White,fontSize=11.sp);Row{OutlinedButton(onClick={copyText(context,it)}){Text("Copy")};Button(onClick={shareText(context,it)}){Text("Share")}}}}}}
 
-private suspend fun finalizeUpload(token:String,path:String,title:String,category:String,visibility:String,mime:String,days:Int)=withContext(Dispatchers.IO){val c=URL("${BuildConfig.SUPABASE_URL}/functions/v1/lockit-finalize-upload").openConnection() as HttpURLConnection;c.requestMethod="POST";c.doOutput=true;c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("apikey",BuildConfig.SUPABASE_PUBLISHABLE_KEY);c.setRequestProperty("Authorization","Bearer $token");try{val body=JSONObject().put("object_path",path).put("title",title).put("category",category).put("visibility",visibility).put("mime_type",mime).put("expiry_days",days).toString();c.outputStream.use{it.write(body.toByteArray())};val code=c.responseCode;val raw=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()};val j=JSONObject(raw);if(code !in 200..299)error(j.optString("error","Upload failed"));j.getString("share_url")}finally{c.disconnect()}}
+private suspend fun finalizeUpload(token:String,path:String,title:String,category:String,visibility:String,mime:String,days:Int)=withContext(Dispatchers.IO){val c=URL("${BuildConfig.SUPABASE_URL}/functions/v1/lockit-finalize-upload").openConnection() as HttpURLConnection;c.requestMethod="POST";c.doOutput=true;c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("apikey",BuildConfig.SUPABASE_PUBLISHABLE_KEY);c.setRequestProperty("Authorization","Bearer $token");try{val body=JSONObject().put("object_path",path).put("title",title).put("category",category).put("visibility",visibility).put("mime_type",mime).put("expiry_days",days).toString();c.outputStream.use{it.write(body.toByteArray())};val code=c.responseCode;val raw=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()};val j=JSONObject(raw);if(code !in 200..299)error(j.optString("error", "Upload finalization failed (HTTP $code)")+j.optString("phase").takeIf{it.isNotBlank()}?.let{" [$it]"}.orEmpty());j.getString("share_url")}finally{c.disconnect()}}
 
 private suspend fun createShareLink(token: String, fileId: String): String = withContext(Dispatchers.IO) {
     val c = URL("${BuildConfig.SUPABASE_URL}/functions/v1/lockit-create-share-link").openConnection() as HttpURLConnection
@@ -465,9 +487,88 @@ private suspend fun createShareLink(token: String, fileId: String): String = wit
     )
 }
 
-@Composable private fun ProfileScreen(onLogout:()->Unit){val scope=rememberCoroutineScope();val user=SupabaseClient.client.auth.currentSessionOrNull()?.user;var username by remember{mutableStateOf("")};var bio by remember{mutableStateOf("")};var avatar by remember{mutableStateOf("")};var status by remember{mutableStateOf<String?>(null)};var loaded by remember{mutableStateOf(false)};var avatarBusy by remember{mutableStateOf(false)};val context=LocalContext.current;val avatarPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null&&user!=null){scope.launch{avatarBusy=true;runCatching{val mime=context.contentResolver.getType(uri)?:"image/jpeg";if(mime !in setOf("image/jpeg","image/png","image/webp"))error("Choose a JPG, PNG or WEBP image.");val bytes=withContext(Dispatchers.IO){context.contentResolver.openInputStream(uri)?.use{it.readBytes()}?:error("Cannot read image")};if(bytes.size>5*1024*1024)error("Profile image must be under 5 MB");val ext=when(mime){"image/png"->"png";"image/webp"->"webp";else->"jpg"};val path="${user.id}/${UUID.randomUUID()}.$ext";SupabaseClient.client.storage.from("lockit-avatars").upload(path,bytes){upsert=false};avatar="${BuildConfig.SUPABASE_URL}/storage/v1/object/public/lockit-avatars/$path?updated=${System.currentTimeMillis()}";status="Photo selected. Tap Save profile."}.onFailure{status=it.message};avatarBusy=false}}}
- LaunchedEffect(user?.id){if(user!=null)runCatching{SupabaseClient.client.from("lockit_profiles").select{filter{eq("user_id",user.id)}}.decodeList<LockitProfile>().firstOrNull()}.onSuccess{p->if(p!=null){username=p.username;bio=p.bio;avatar=p.avatarUrl.orEmpty()}}.onFailure{status=it.message};loaded=true}
- Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("ACCOUNT",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Your profile",color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold);GlassCard{if(avatar.isNotBlank())AsyncImage(model=avatar,contentDescription="Profile photo",modifier=Modifier.size(88.dp).clip(CircleShape));else Box(Modifier.size(88.dp).clip(CircleShape).background(Purple),Alignment.Center){Text(username.take(1).uppercase().ifBlank{"L"},color=Night,fontSize=30.sp,fontWeight=FontWeight.Bold)};Text(user?.email?:"LOCKIT account",color=Muted,fontSize=12.sp);OutlinedTextField(username,{username=it.take(32)},label={Text("Username")},modifier=Modifier.fillMaxWidth());OutlinedTextField(bio,{bio=it.take(160)},label={Text("Bio")},modifier=Modifier.fillMaxWidth(),minLines=3);OutlinedTextField(avatar,{avatar=it},label={Text("Profile image URL")},modifier=Modifier.fillMaxWidth());Text("Choose a photo or paste an image URL.",color=Muted,fontSize=10.sp);OutlinedButton(onClick={avatarPicker.launch(arrayOf("image/*"))},modifier=Modifier.fillMaxWidth(),enabled=!avatarBusy){Text(if(avatarBusy)"Uploading photo…" else "Choose profile photo")};Button(enabled=loaded,onClick={scope.launch{runCatching{val p=LockitProfile(user!!.id,username,bio,avatar.ifBlank{null});SupabaseClient.client.from("lockit_profiles").upsert(Json.encodeToJsonElement(LockitProfile.serializer(), p));val publicProfile=PublicCreatorProfile(p.userId,p.username,p.avatarUrl);SupabaseClient.client.from("lockit_public_profiles").upsert(Json.encodeToJsonElement(PublicCreatorProfile.serializer(), publicProfile));status="Profile saved."}.onFailure{status=it.message}}},modifier=Modifier.fillMaxWidth()){Text("Save profile")};status?.let{Text(it,color=Purple,fontSize=12.sp)};OutlinedButton(onClick=onLogout,modifier=Modifier.fillMaxWidth()){Text("Log out")}};Text("Created by HAARIS MODS",color=Muted,fontSize=10.sp)}}
+@Composable private fun ProfileScreen(onLogout:()->Unit) {
+    val scope = rememberCoroutineScope()
+    val user = SupabaseClient.client.auth.currentSessionOrNull()?.user
+    val context = LocalContext.current
+    var username by remember { mutableStateOf("") }
+    var bio by remember { mutableStateOf("") }
+    var avatar by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf<String?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var avatarBusy by remember { mutableStateOf(false) }
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && user != null) scope.launch {
+            avatarBusy = true
+            runCatching {
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                if (mime !in setOf("image/jpeg", "image/png", "image/webp")) error("Choose a JPG, PNG or WEBP image.")
+                val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Cannot read image") }
+                if (bytes.isEmpty() || bytes.size > 5 * 1024 * 1024) error("Profile image must be between 1 byte and 5 MB")
+                val ext = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+                val path = "${user.id}/${UUID.randomUUID()}.$ext"
+                SupabaseClient.client.storage.from("lockit-avatars").upload(path, bytes) { upsert = false }
+                avatar = "${BuildConfig.SUPABASE_URL}/storage/v1/object/public/lockit-avatars/$path?updated=${System.currentTimeMillis()}"
+                status = "Photo ready. Save your profile to apply it."
+            }.onFailure { status = it.message ?: "Photo upload failed" }
+            avatarBusy = false
+        }
+    }
+    LaunchedEffect(user?.id) {
+        if (user != null) runCatching {
+            SupabaseClient.client.from("lockit_profiles").select { filter { eq("user_id", user.id) } }.decodeList<LockitProfile>().firstOrNull()
+        }.onSuccess { p -> if (p != null) { username = p.username; bio = p.bio; avatar = p.avatarUrl.orEmpty() } }
+            .onFailure { status = it.message ?: "Profile could not be loaded" }
+        loaded = true
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("ACCOUNT", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Text(if (editing) "Edit profile" else "Your profile", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        GlassCard {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (avatar.isNotBlank()) AsyncImage(model = avatar, contentDescription = "Profile photo", modifier = Modifier.size(112.dp).clip(CircleShape).border(2.dp, Purple, CircleShape))
+                else Box(Modifier.size(112.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFFFF3045), Color(0xFF7A071C)))), Alignment.Center) {
+                    Text(username.take(1).uppercase().ifBlank { "L" }, color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            if (editing) {
+                OutlinedTextField(username, { username = it.take(32) }, label = { Text("Username") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(bio, { bio = it.take(160) }, label = { Text("Bio") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                OutlinedButton(onClick = { avatarPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, modifier = Modifier.fillMaxWidth(), enabled = !avatarBusy) {
+                    Text(if (avatarBusy) "Uploading photo…" else "Change profile photo")
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { editing = false; status = null }, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                    Button(enabled = loaded && !avatarBusy && username.isNotBlank(), onClick = {
+                        scope.launch {
+                            runCatching {
+                                val p = LockitProfile(user!!.id, username.trim(), bio.trim(), avatar.ifBlank { null })
+                                SupabaseClient.client.from("lockit_profiles").upsert(Json.encodeToJsonElement(LockitProfile.serializer(), p))
+                                val publicProfile = PublicCreatorProfile(p.userId, p.username, p.avatarUrl)
+                                SupabaseClient.client.from("lockit_public_profiles").upsert(Json.encodeToJsonElement(PublicCreatorProfile.serializer(), publicProfile))
+                                status = "Profile saved successfully."
+                                editing = false
+                            }.onFailure { status = it.message ?: "Profile save failed" }
+                        }
+                    }, modifier = Modifier.weight(1f)) { Text("Save profile") }
+                }
+            } else {
+                Text(username.ifBlank { "LOCKIT Creator" }, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(user?.email ?: "LOCKIT account", color = Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Text("Bio", color = Purple, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text(bio.ifBlank { "No bio added yet." }, color = if (bio.isBlank()) Muted else Color.White, fontSize = 14.sp)
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = { editing = true; status = null }, modifier = Modifier.fillMaxWidth(), enabled = loaded) { Text("Edit Profile") }
+            }
+            status?.let { Text(it, color = if (it.contains("failed", true)) Color(0xFFFFA9B5) else Purple, fontSize = 12.sp) }
+        }
+        if (!editing) OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("Log out") }
+        Text("Created by HAARIS MODS", color = Muted, fontSize = 10.sp)
+    }
+}
 
 private fun zipContainsEntry(bytes: ByteArray, expected: String): Boolean {
     return runCatching {
