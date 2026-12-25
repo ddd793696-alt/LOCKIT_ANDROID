@@ -152,7 +152,46 @@ private enum class Category(val label:String,val mime:Array<String>,val ext:Set<
     Scaffold(containerColor=Color.Transparent,bottomBar={NavigationBar(containerColor=Color(0xEE1A080C)){labels.forEachIndexed{i,label->NavigationBarItem(selected=selected==i,onClick={onSelect(i)},icon={Icon(icons[i],contentDescription=label)},label={Text(label,fontSize=9.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Purple,selectedTextColor=Purple,indicatorColor=Color(0x44B51A2B),unselectedIconColor=Muted,unselectedTextColor=Muted))}}}){pad->Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=18.dp)){Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically){Image(painter = painterResource(com.haarismod.lockit.R.drawable.lockit_logo), contentDescription = "LOCKIT app icon", modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)));Spacer(Modifier.width(10.dp));Text("LOCKIT",color=Color.White,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Spacer(Modifier.weight(1f));Text("HAARIS MODS",color=Muted,fontSize=9.sp)};Box(Modifier.weight(1f)){when(selected){0->HomeScreen{onSelect(2)};1->CreateScreen();2->PublicFeedScreen();3->LinksScreen();else->ProfileScreen(onLogout)}}}}
 }
 
-@Composable private fun HomeScreen(openFeed:()->Unit){Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)){Text("LOCKIT SPACE",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Text("Share your files.\nSet your rules.",color=Color.White,fontSize=31.sp,fontWeight=FontWeight.Bold);Text("Choose Public for discovery or Private for link-only access.",color=Muted);GlassCard{Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.CloudUpload,null,tint=Purple);Spacer(Modifier.width(10.dp));Column{Text("Upload a file",fontWeight=FontWeight.Bold,color=Color.White);Text("Private sharing and public discovery",color=Muted,fontSize=12.sp)}}};Button(onClick=openFeed,modifier=Modifier.fillMaxWidth()){Text("Explore All Public Feed")};Text("Private uploads are only available through their share links.",color=Muted,fontSize=12.sp)}}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun HomeScreen(openFeed:()->Unit){
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    var recentUploads by remember { mutableStateOf<List<LockitFile>>(emptyList()) }
+    var refreshMessage by remember { mutableStateOf<String?>(null) }
+    suspend fun reloadHome() {
+        refreshing = true
+        refreshMessage = null
+        runCatching {
+            SupabaseClient.client.from("lockit_files").select {
+                filter { eq("visibility", "public"); eq("is_active", true) }
+                order(column = "created_at", order = Order.DESCENDING)
+            }.decodeList<LockitFile>().take(5)
+        }.onSuccess { recentUploads = it }
+            .onFailure { refreshMessage = it.message ?: "Could not refresh home" }
+        refreshing = false
+    }
+    LaunchedEffect(Unit) { reloadHome() }
+    PullToRefreshBox(isRefreshing = refreshing, onRefresh = { scope.launch { reloadHome() } }, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            Text("LOCKIT SPACE",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp)
+            Text("Share your files.\nSet your rules.",color=Color.White,fontSize=31.sp,fontWeight=FontWeight.Bold)
+            Text("Choose Public for discovery or Private for link-only access.",color=Muted)
+            GlassCard { Row(verticalAlignment=Alignment.CenterVertically) { Icon(Icons.Default.CloudUpload,null,tint=Purple); Spacer(Modifier.width(10.dp)); Column { Text("Upload a file",fontWeight=FontWeight.Bold,color=Color.White); Text("Private sharing and public discovery",color=Muted,fontSize=12.sp) } } }
+            Button(onClick=openFeed,modifier=Modifier.fillMaxWidth()) { Text("Explore All Public Feed") }
+            Text("RECENT PUBLIC UPLOADS",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
+            if (recentUploads.isEmpty()) Text("No public uploads yet. Pull down to refresh.",color=Muted,fontSize=12.sp)
+            recentUploads.forEach { file ->
+                GlassCard { Row(verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(file.title,color=Color.White,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis); Text("${file.category.uppercase()} · Public",color=Muted,fontSize=10.sp) }
+                    Text("NEW",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                } }
+            }
+            refreshMessage?.let { Text("Refresh issue: $it",color=Color(0xFFFFA9B5),fontSize=11.sp) }
+            Text("Tip: Pull down anywhere on Home to load the latest uploads.",color=Muted,fontSize=11.sp)
+            Text("Private uploads are only available through their share links.",color=Muted,fontSize=12.sp)
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun PublicFeedScreen() {
