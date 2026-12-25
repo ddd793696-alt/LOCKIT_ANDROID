@@ -12,8 +12,8 @@ android {
         applicationId = "com.haarismod.lockit"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.3"
+        versionCode = 4
+        versionName = "1.2.0"
         buildConfigField("String", "SUPABASE_URL", "\"https://ujlpgdaydzycanujfshr.supabase.co\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_4UNs0mimIgPhJ7UIsuXhGw_ciXBmx_Z\"")
     }

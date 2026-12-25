@@ -1,1 +1,10 @@
-<resources><style name="Theme.LOCKIT" parent="android:style/Theme.Material.NoActionBar"><item name="android:fontFamily">sans</item><item name="android:statusBarColor">#090813</item><item name="android:navigationBarColor">#090813</item><item name="android:windowLightStatusBar">false</item><item name="android:windowLightNavigationBar">false</item></style></resources>
+<resources>
+    <style name="Theme.LOCKIT" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:statusBarColor">#090607</item>
+        <item name="android:navigationBarColor">#090607</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">#090607</item>
+    </style>
+</resources>

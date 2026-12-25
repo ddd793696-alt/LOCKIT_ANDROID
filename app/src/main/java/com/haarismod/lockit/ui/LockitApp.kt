@@ -8,6 +8,7 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.VideoView
+import java.util.zip.ZipInputStream
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -37,6 +38,9 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,9 +73,9 @@ import java.net.URL
 import java.util.UUID
 import org.json.JSONObject
 
-private val Night = Color(0xFF090813)
-private val Purple = Color(0xFFB59AFF)
-private val Muted = Color(0xFFAAA5BE)
+private val Night = Color(0xFF090607)
+private val Purple = Color(0xFFFF3045)
+private val Muted = Color(0xFFB9A9AC)
 
 @Serializable private data class LockitFile(
     val id: String, val title: String, val category: String, val visibility: String,
@@ -85,16 +89,17 @@ private val Muted = Color(0xFFAAA5BE)
 )
 @Serializable private data class PublicFile(val id:String,val title:String,val category:String,val mimeType:String="application/octet-stream",val previewUrl:String="")
 @Serializable private data class LockitProfile(@SerialName("user_id") val userId:String,val username:String="",val bio:String="",@SerialName("avatar_url") val avatarUrl:String?=null)
+@Serializable private data class PublicCreatorProfile(@SerialName("user_id") val userId:String,val username:String="",@SerialName("avatar_url") val avatarUrl:String?=null)
 private data class Picked(val uri:Uri,val name:String,val mime:String,val size:Long)
 private enum class Category(val label:String,val mime:Array<String>,val ext:Set<String>){
-    VIDEO("Video",arrayOf("video/*"),setOf("mp4","webm","mov","m4v")), AUDIO("Audio",arrayOf("audio/*"),setOf("mp3","m4a","aac","wav","ogg","flac")), PHOTO("Photos",arrayOf("image/*"),setOf("jpg","jpeg","png","webp","heic")), PDF("PDF",arrayOf("application/pdf"),setOf("pdf")), DOCUMENT("Documents",arrayOf("*/*"),setOf("doc","docx","xls","xlsx","ppt","pptx","txt","csv","rtf")), APP("Apps",arrayOf("application/vnd.android.package-archive","application/octet-stream"),setOf("apk","aab"))
+    VIDEO("Video",arrayOf("video/mp4","video/webm","video/quicktime"),setOf("mp4","webm","mov","m4v")), AUDIO("Audio",arrayOf("audio/mpeg","audio/mp4","audio/aac","audio/wav","audio/ogg","audio/flac"),setOf("mp3","m4a","aac","wav","ogg","flac")), PHOTO("Photos",arrayOf("image/jpeg","image/png","image/webp","image/heic"),setOf("jpg","jpeg","png","webp","heic")), PDF("PDF",arrayOf("application/pdf"),setOf("pdf")), DOCUMENT("Documents",arrayOf("application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.ms-powerpoint","application/vnd.openxmlformats-officedocument.presentationml.presentation","text/plain","text/csv","application/rtf"),setOf("doc","docx","xls","xlsx","ppt","pptx","txt","csv","rtf")), APP("Apps",arrayOf("application/vnd.android.package-archive","application/octet-stream"),setOf("apk","aab"))
 }
 
 @Composable fun LockitApp(){
     var logged by remember { mutableStateOf(false) }; var selected by remember { mutableIntStateOf(0) }; var busy by remember { mutableStateOf(false) }; var error by remember { mutableStateOf<String?>(null) }
     val scope= rememberCoroutineScope()
     LaunchedEffect(Unit){ SupabaseClient.client.auth.sessionStatus.collect { status -> logged = SupabaseClient.client.auth.currentSessionOrNull()!=null } }
-    MaterialTheme(colorScheme=darkColorScheme(background=Night,surface=Color(0xFF171426),primary=Purple,onPrimary=Night)) {
+    MaterialTheme(colorScheme=darkColorScheme(background=Night,surface=Color(0xFF1A0D11),primary=Purple,onPrimary=Night)) {
         Box(Modifier.fillMaxSize().background(Night)) {
             AnimatedBackdrop(Modifier.fillMaxSize())
             if(!logged) LoginScreen(busy,error){ scope.launch { busy=true;error=null;runCatching{SupabaseClient.client.auth.signInWith(Google)}.onFailure{error=it.message};busy=false } }
@@ -108,42 +113,54 @@ private enum class Category(val label:String,val mime:Array<String>,val ext:Set<
     val drift by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(16000), RepeatMode.Reverse), label = "drift")
     val pulse by transition.animateFloat(0.78f, 1f, infiniteRepeatable(tween(6000), RepeatMode.Reverse), label = "pulse")
     Canvas(modifier) {
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF080711), Color(0xFF100B20), Color(0xFF090813))))
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF080405), Color(0xFF21070C), Color(0xFF090607))))
         val radius = size.minDimension * 0.52f * pulse
         val first = Offset(size.width * (0.12f + 0.16f * drift), size.height * 0.20f)
         val second = Offset(size.width * (0.88f - 0.15f * drift), size.height * 0.76f)
-        drawCircle(Brush.radialGradient(listOf(Color(0x554F35A0), Color.Transparent), first, radius), radius, first)
-        drawCircle(Brush.radialGradient(listOf(Color(0x443D286F), Color.Transparent), second, radius), radius * 1.15f, second)
+        drawCircle(Brush.radialGradient(listOf(Color(0x55FF2038), Color.Transparent), first, radius), radius, first)
+        drawCircle(Brush.radialGradient(listOf(Color(0x44A80D22), Color.Transparent), second, radius), radius * 1.15f, second)
     }
 }
 
-@Composable private fun GlassCard(content:@Composable ColumnScope.()->Unit){ Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xAA29223F),Color(0x77302A4B)))).border(1.dp,Color(0x445F567C),RoundedCornerShape(26.dp)).padding(18.dp),content=content) }
+@Composable private fun GlassCard(content:@Composable ColumnScope.()->Unit){ Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xAA32151C),Color(0x773D111A)))).border(1.dp,Color(0x446D2632),RoundedCornerShape(26.dp)).padding(18.dp),content=content) }
 @Composable private fun LoginScreen(busy:Boolean,error:String?,onLogin:()->Unit){ Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.SpaceBetween,horizontalAlignment=Alignment.CenterHorizontally){ Text("L O C K I T",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold); Column(horizontalAlignment=Alignment.CenterHorizontally){Text("Your files.\nYour control.",color=Color.White,fontSize=34.sp,fontWeight=FontWeight.Bold);Text("Create private links. Share only with people you choose.",color=Muted)};GlassCard{Button(onClick=onLogin,enabled=!busy,modifier=Modifier.fillMaxWidth()){if(busy)CircularProgressIndicator(Modifier.size(18.dp)) else Text("Continue with Google")};error?.let{Text(it,color=Color.Red)} };Text("Created by HAARIS MODS",color=Muted,fontSize=11.sp)} }
 
 @Composable private fun MainShell(selected:Int,onSelect:(Int)->Unit,onLogout:()->Unit){
     val labels=listOf("Home","Create","Public Feed","Links","Profile"); val icons=listOf(Icons.Default.Home,Icons.Default.Add,Icons.Default.Public,Icons.Default.Link,Icons.Default.Person)
-    Scaffold(containerColor=Color.Transparent,bottomBar={NavigationBar(containerColor=Color(0xEE100D1D)){labels.forEachIndexed{i,label->NavigationBarItem(selected=selected==i,onClick={onSelect(i)},icon={Icon(icons[i],contentDescription=label)},label={Text(label,fontSize=9.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Purple,selectedTextColor=Purple,indicatorColor=Color(0x443D2D68),unselectedIconColor=Muted,unselectedTextColor=Muted))}}}){pad->Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=18.dp)){Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(Purple),Alignment.Center){Text("L",color=Night,fontSize=24.sp,fontWeight=FontWeight.Black)};Spacer(Modifier.width(10.dp));Text("LOCKIT",color=Color.White,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Spacer(Modifier.weight(1f));Text("HAARIS MODS",color=Muted,fontSize=9.sp)};Box(Modifier.weight(1f)){when(selected){0->HomeScreen{onSelect(2)};1->CreateScreen();2->PublicFeedScreen();3->LinksScreen();else->ProfileScreen(onLogout)}}}}
+    Scaffold(containerColor=Color.Transparent,bottomBar={NavigationBar(containerColor=Color(0xEE1A080C)){labels.forEachIndexed{i,label->NavigationBarItem(selected=selected==i,onClick={onSelect(i)},icon={Icon(icons[i],contentDescription=label)},label={Text(label,fontSize=9.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Purple,selectedTextColor=Purple,indicatorColor=Color(0x44B51A2B),unselectedIconColor=Muted,unselectedTextColor=Muted))}}}){pad->Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=18.dp)){Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically){Image(painter = painterResource(com.haarismod.lockit.R.drawable.lockit_logo), contentDescription = "LOCKIT app icon", modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)));Spacer(Modifier.width(10.dp));Text("LOCKIT",color=Color.White,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Spacer(Modifier.weight(1f));Text("HAARIS MODS",color=Muted,fontSize=9.sp)};Box(Modifier.weight(1f)){when(selected){0->HomeScreen{onSelect(2)};1->CreateScreen();2->PublicFeedScreen();3->LinksScreen();else->ProfileScreen(onLogout)}}}}
 }
 
 @Composable private fun HomeScreen(openFeed:()->Unit){Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)){Text("LOCKIT SPACE",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Text("Share your files.\nSet your rules.",color=Color.White,fontSize=31.sp,fontWeight=FontWeight.Bold);Text("Choose Public for discovery or Private for link-only access.",color=Muted);GlassCard{Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.CloudUpload,null,tint=Purple);Spacer(Modifier.width(10.dp));Column{Text("Upload a file",fontWeight=FontWeight.Bold,color=Color.White);Text("Private sharing and public discovery",color=Muted,fontSize=12.sp)}}};Button(onClick=openFeed,modifier=Modifier.fillMaxWidth()){Text("Explore All Public Feed")};Text("Private uploads are only available through their share links.",color=Muted,fontSize=12.sp)}}
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun PublicFeedScreen() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var files by remember { mutableStateOf<List<LockitFile>>(emptyList()) }
     var previews by remember { mutableStateOf<Map<String, Pair<String, String>>>(emptyMap()) }
-    var creatorProfiles by remember { mutableStateOf<Map<String, LockitProfile>>(emptyMap()) }
+    var creatorProfiles by remember { mutableStateOf<Map<String, PublicCreatorProfile>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
+    var refreshing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        loading = true
+
+    suspend fun reloadFeed() {
+        refreshing = true
+        message = null
         runCatching {
             SupabaseClient.client.from("lockit_files").select {
                 filter { eq("visibility", "public"); eq("is_active", true) }
                 order(column = "created_at", order = Order.DESCENDING)
             }.decodeList<LockitFile>()
-        }.onSuccess { files = it }.onFailure { message = it.message ?: "Could not load public posts" }
+        }.onSuccess {
+            files = it
+            previews = emptyMap()
+            creatorProfiles = emptyMap()
+        }.onFailure { message = it.message ?: "Could not load public posts" }
         loading = false
+        refreshing = false
     }
+
+    LaunchedEffect(Unit) { reloadFeed() }
     LaunchedEffect(files) {
         files.forEach { file ->
             if (file.id !in previews) runCatching { fetchPublicPreview(file.id) }
@@ -154,75 +171,88 @@ private enum class Category(val label:String,val mime:Array<String>,val ext:Set<
         files.forEach { file ->
             if (file.id !in creatorProfiles && file.ownerId.isNotBlank()) {
                 runCatching {
-                    SupabaseClient.client.from("lockit_profiles").select {
+                    SupabaseClient.client.from("lockit_public_profiles").select {
                         filter { eq("user_id", file.ownerId) }
-                    }.decodeList<LockitProfile>().firstOrNull()
+                    }.decodeList<PublicCreatorProfile>().firstOrNull()
                 }.onSuccess { profile ->
                     if (profile != null) creatorProfiles = creatorProfiles + (file.id to profile)
                 }
             }
         }
     }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("PUBLIC DISCOVERY", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Text("Explore creators", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = { scope.launch { reloadFeed() } },
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("PUBLIC DISCOVERY", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Text("Explore creators", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = { scope.launch { reloadFeed() } }, enabled = !refreshing) { Text("Refresh", color = Purple) }
+                Text("${files.size} POSTS", color = Muted, fontSize = 10.sp)
             }
-            Text("${files.size} POSTS", color = Muted, fontSize = 10.sp)
-        }
-        when {
-            loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Purple) }
-            message != null -> Text("Feed error: $message", color = Color(0xFFFFA9B5))
-            files.isEmpty() -> Text("No public uploads yet. Be the first to publish.", color = Muted)
-            else -> {
-                val pagerState = rememberPagerState(pageCount = { files.size })
-                VerticalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth(), pageSpacing = 12.dp) { page ->
-                    val file = files[page]
-                    val pair = previews[file.id]
-                    Column(
-                        Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
-                            .background(Color(0xDD151222))
-                            .border(1.dp, Color(0x445F567C), RoundedCornerShape(24.dp)).padding(12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val creator = creatorProfiles[file.id]
-                            if (!creator?.avatarUrl.isNullOrBlank()) {
-                                AsyncImage(model = creator?.avatarUrl, contentDescription = "Creator avatar",
-                                    modifier = Modifier.size(36.dp).clip(CircleShape))
-                            } else {
-                                Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF3D2B68)), Alignment.Center) {
-                                    Text(creator?.username?.take(1)?.uppercase().orEmpty().ifBlank { "L" }, color = Color.White, fontWeight = FontWeight.Bold)
+            when {
+                loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Purple) }
+                message != null -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Feed error: $message", color = Color(0xFFFFA9B5))
+                    TextButton(onClick = { scope.launch { reloadFeed() } }) { Text("Try again") }
+                }
+                files.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                    Text("No public uploads yet. Pull down to refresh.", color = Muted)
+                }
+                else -> {
+                    val pagerState = rememberPagerState(pageCount = { files.size })
+                    VerticalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth(), pageSpacing = 12.dp) { page ->
+                        val file = files[page]
+                        val pair = previews[file.id]
+                        Column(
+                            Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
+                                .background(Color(0xDD211015))
+                                .border(1.dp, Color(0x66FF3045), RoundedCornerShape(24.dp)).padding(12.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val creator = creatorProfiles[file.id]
+                                if (!creator?.avatarUrl.isNullOrBlank()) {
+                                    AsyncImage(model = creator?.avatarUrl, contentDescription = "Creator avatar",
+                                        modifier = Modifier.size(36.dp).clip(CircleShape))
+                                } else {
+                                    Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF8E1426)), Alignment.Center) {
+                                        Text(creator?.username?.take(1)?.uppercase().orEmpty().ifBlank { "L" }, color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Spacer(Modifier.width(9.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(creator?.username?.ifBlank { "LOCKIT CREATOR" } ?: "LOCKIT CREATOR", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text("Public upload", color = Muted, fontSize = 10.sp)
+                                }
+                                Surface(color = Color(0x553B0B14), shape = RoundedCornerShape(50)) {
+                                    Text(categoryBadge(file), color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
                                 }
                             }
-                            Spacer(Modifier.width(9.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(creator?.username?.ifBlank { "LOCKIT CREATOR" } ?: "LOCKIT CREATOR", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                Text("Public upload", color = Muted, fontSize = 10.sp)
+                            Spacer(Modifier.height(10.dp))
+                            Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF080405)), Alignment.Center) {
+                                if (pair != null && file.category in setOf("video", "photo", "audio", "pdf")) MediaPreview(file.category, pair.first)
+                                else if (pair == null) CircularProgressIndicator(color = Purple)
+                                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(Icons.Default.CloudUpload, null, tint = Purple, modifier = Modifier.size(48.dp))
+                                    Text(categoryBadge(file), color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text("File preview", color = Muted, fontSize = 11.sp)
+                                }
                             }
-                            Surface(color = Color(0x443F2A83), shape = RoundedCornerShape(50)) {
-                                Text(categoryBadge(file), color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF080711)), Alignment.Center) {
-                            if (pair != null && file.category in setOf("video", "photo", "audio", "pdf")) MediaPreview(file.category, pair.first)
-                            else if (pair == null) CircularProgressIndicator(color = Purple)
-                            else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Default.CloudUpload, null, tint = Purple, modifier = Modifier.size(48.dp))
-                                Text(categoryBadge(file), color = Color.White, fontWeight = FontWeight.Bold)
-                                Text("File preview", color = Muted, fontSize = 11.sp)
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Text(file.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${file.category.uppercase()} · Public post", color = Muted, fontSize = 10.sp)
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Swipe up for next post", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                            pair?.second?.let { url ->
-                                Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) { Text("Download") }
+                            Spacer(Modifier.height(10.dp))
+                            Text(file.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${file.category.uppercase()} · Public post", color = Muted, fontSize = 10.sp)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Swipe up for next post", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                                pair?.second?.let { url ->
+                                    Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) { Text("Download") }
+                                }
                             }
                         }
                     }
@@ -269,7 +299,7 @@ private suspend fun fetchPublicPreview(id:String):Pair<String, String> = withCon
 
 @Composable private fun CreateScreen(){val context=LocalContext.current;val scope=rememberCoroutineScope();var cat by remember{mutableStateOf(Category.VIDEO)};var visibility by remember{mutableStateOf("private")};var expiry by remember{mutableIntStateOf(1)};var title by remember{mutableStateOf("")};var picked by remember{mutableStateOf<Picked?>(null)};var busy by remember{mutableStateOf(false)};var status by remember{mutableStateOf<String?>(null)};var link by remember{mutableStateOf<String?>(null)}
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null){val name=queryName(context,uri)?:"upload";val ext=name.substringAfterLast('.',"").lowercase();val mime=context.contentResolver.getType(uri)?:"application/octet-stream";if(ext !in cat.ext){status="Wrong file type for ${cat.label}.";picked=null}else{val size=context.contentResolver.openAssetFileDescriptor(uri,"r")?.use{it.length}?:-1L;picked=Picked(uri,name,mime,size);title=name.substringBeforeLast('.',name);status=null;link=null}}}
- Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("CREATE CONTENT",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Upload & share",color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold);GlassCard{var expanded by remember{mutableStateOf(false)};Text("FILE CATEGORY",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold);Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()){Text(cat.label);Spacer(Modifier.weight(1f));Text("⌄")};DropdownMenu(expanded,{expanded=false}){Category.entries.forEach{DropdownMenuItem(text={Text(it.label)},onClick={cat=it;picked=null;expanded=false})}}};OutlinedButton(onClick={picker.launch(arrayOf("*/*"))},modifier=Modifier.fillMaxWidth()){Text(picked?.name?:"Choose file")}};GlassCard{OutlinedTextField(title,{title=it.take(120)},label={Text("File title")},modifier=Modifier.fillMaxWidth());Text("Visibility",color=Color.White,fontWeight=FontWeight.Bold);Row{FilterChip(visibility=="private",{visibility="private"},{Text("Private")});Spacer(Modifier.width(8.dp));FilterChip(visibility=="public",{visibility="public"},{Text("Public")})};Text("Private files stay out of the public feed.",color=Muted,fontSize=11.sp);Text("Expiry",color=Color.White);Row{listOf(1,2,3,5).forEach{d->FilterChip(expiry==d,{expiry=d},{Text(if(d==1)"24h" else "${d}d")})}}};status?.let{Text(it,color=Color(0xFFFFA9B5),fontSize=12.sp)};Button(enabled=!busy,onClick={val f=picked;if(f==null||title.isBlank()){status="Choose a file and enter a title.";return@Button};busy=true;scope.launch{try{val session=SupabaseClient.client.auth.currentSessionOrNull()?:error("Please sign in again");val bytes=withContext(Dispatchers.IO){context.contentResolver.openInputStream(f.uri)?.use{it.readBytes()}?:error("Cannot read file")};if(bytes.size>100*1024*1024)error("Maximum file size is 100 MB");val ext=f.name.substringAfterLast('.',"").lowercase();if(ext !in cat.ext || !magicMatchesCategory(cat,bytes,ext))error("File content does not match the selected category.");val id=UUID.randomUUID().toString();val ownerId=session.user?.id?:error("Session user missing");val path="$ownerId/$id.${f.name.substringAfterLast('.',"").lowercase()}";SupabaseClient.client.storage.from("lockit-files").upload(path,bytes){upsert=false};link=finalizeUpload(session.accessToken,path,title,cat.name.lowercase(),visibility,f.mime,expiry);status="Upload successful. Share link generated."}catch(e:Exception){status="Upload failed: ${e.message}"}finally{busy=false}}},modifier=Modifier.fillMaxWidth()){if(busy)CircularProgressIndicator(Modifier.size(18.dp))else Text("Upload & generate link")};link?.let{GlassCard{Text("SHARE LINK",color=Purple,fontWeight=FontWeight.Bold);Text(it,color=Color.White,fontSize=11.sp);Row{OutlinedButton(onClick={copyText(context,it)}){Text("Copy")};Button(onClick={shareText(context,it)}){Text("Share")}}}}}}
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("CREATE CONTENT",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Upload & share",color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold);GlassCard{var expanded by remember{mutableStateOf(false)};Text("FILE CATEGORY",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold);Box{OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()){Text(cat.label);Spacer(Modifier.weight(1f));Text("⌄")};DropdownMenu(expanded,{expanded=false}){Category.entries.forEach{DropdownMenuItem(text={Text(it.label)},onClick={cat=it;picked=null;expanded=false})}}};OutlinedButton(onClick={picker.launch(cat.mime)},modifier=Modifier.fillMaxWidth()){Text(picked?.name?:"Choose file")}};GlassCard{OutlinedTextField(title,{title=it.take(120)},label={Text("File title")},modifier=Modifier.fillMaxWidth());Text("Visibility",color=Color.White,fontWeight=FontWeight.Bold);Row{FilterChip(visibility=="private",{visibility="private"},{Text("Private")});Spacer(Modifier.width(8.dp));FilterChip(visibility=="public",{visibility="public"},{Text("Public")})};Text("Private files stay out of the public feed.",color=Muted,fontSize=11.sp);Text("Expiry",color=Color.White);Row{listOf(1,2,3,5).forEach{d->FilterChip(expiry==d,{expiry=d},{Text(if(d==1)"24h" else "${d}d")})}}};status?.let{Text(it,color=Color(0xFFFFA9B5),fontSize=12.sp)};Button(enabled=!busy,onClick={val f=picked;if(f==null||title.isBlank()){status="Choose a file and enter a title.";return@Button};busy=true;scope.launch{var uploadedPath:String?=null;try{val session=SupabaseClient.client.auth.currentSessionOrNull()?:error("Please sign in again");if(f.size>50L*1024*1024)error("Maximum file size is 50 MB for stable mobile uploads");val bytes=withContext(Dispatchers.IO){context.contentResolver.openInputStream(f.uri)?.use{it.readBytes()}?:error("Cannot read file")};if(bytes.isEmpty())error("Selected file is empty");if(bytes.size>50*1024*1024)error("Maximum file size is 50 MB for stable mobile uploads");val ext=f.name.substringAfterLast('.',"").lowercase();if(ext !in cat.ext || !magicMatchesCategory(cat,bytes,ext))error("File content does not match the selected category.");val id=UUID.randomUUID().toString();val ownerId=session.user?.id?:error("Session user missing");val path="$ownerId/$id.${f.name.substringAfterLast('.',"").lowercase()}";uploadedPath=path;SupabaseClient.client.storage.from("lockit-files").upload(path,bytes){upsert=false};link=finalizeUpload(session.accessToken,path,title,cat.name.lowercase(),visibility,f.mime,expiry);status="Upload successful. Share link generated."}catch(e:Exception){uploadedPath?.let{path->runCatching{SupabaseClient.client.storage.from("lockit-files").delete(path)}};status="Upload failed: ${e.message ?: e::class.simpleName ?: "Unknown error"}. Check connection and try again."}finally{busy=false}}},modifier=Modifier.fillMaxWidth()){if(busy)CircularProgressIndicator(Modifier.size(18.dp))else Text("Upload & generate link")};link?.let{GlassCard{Text("SHARE LINK",color=Purple,fontWeight=FontWeight.Bold);Text(it,color=Color.White,fontSize=11.sp);Row{OutlinedButton(onClick={copyText(context,it)}){Text("Copy")};Button(onClick={shareText(context,it)}){Text("Share")}}}}}}
 
 private suspend fun finalizeUpload(token:String,path:String,title:String,category:String,visibility:String,mime:String,days:Int)=withContext(Dispatchers.IO){val c=URL("${BuildConfig.SUPABASE_URL}/functions/v1/lockit-finalize-upload").openConnection() as HttpURLConnection;c.requestMethod="POST";c.doOutput=true;c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("apikey",BuildConfig.SUPABASE_PUBLISHABLE_KEY);c.setRequestProperty("Authorization","Bearer $token");try{val body=JSONObject().put("object_path",path).put("title",title).put("category",category).put("visibility",visibility).put("mime_type",mime).put("expiry_days",days).toString();c.outputStream.use{it.write(body.toByteArray())};val code=c.responseCode;val raw=(if(code in 200..299)c.inputStream else c.errorStream).bufferedReader().use{it.readText()};val j=JSONObject(raw);if(code !in 200..299)error(j.optString("error","Upload failed"));j.getString("share_url")}finally{c.disconnect()}}
 
@@ -319,7 +349,9 @@ private suspend fun createShareLink(token: String, fileId: String): String = wit
                     val bytes = withContext(Dispatchers.IO) {
                         context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Cannot read file")
                     }
-                    if (bytes.isEmpty() || bytes.size > 100 * 1024 * 1024) error("File must be between 1 byte and 100 MB")
+                    val replacementCategory = Category.valueOf(target.category.uppercase())
+                    if (bytes.isEmpty() || bytes.size > 50 * 1024 * 1024) error("File must be between 1 byte and 50 MB")
+                    if (!magicMatchesCategory(replacementCategory, bytes, ext)) error("Replacement file content does not match ${target.category} category")
                     val user = SupabaseClient.client.auth.currentSessionOrNull()?.user ?: error("Sign in again")
                     val newPath = "${user.id}/${UUID.randomUUID()}.$ext"
                     SupabaseClient.client.storage.from("lockit-files").upload(newPath, bytes) { upsert = false }
@@ -410,7 +442,7 @@ private suspend fun createShareLink(token: String, fileId: String): String = wit
         onDismissRequest = { replacing = null },
         title = { Text("Replace file") },
         text = { Text("Choose a replacement file. The existing share link will continue to point to the new file.") },
-        confirmButton = { TextButton(onClick = { replacePicker.launch(arrayOf("*/*")) }) { Text("Choose file") } },
+        confirmButton = { TextButton(onClick = { replacePicker.launch(when (replacing?.category) { "video" -> Category.VIDEO.mime; "audio" -> Category.AUDIO.mime; "photo" -> Category.PHOTO.mime; "pdf" -> Category.PDF.mime; "document" -> Category.DOCUMENT.mime; else -> Category.APP.mime }) }) { Text("Choose file") } },
         dismissButton = { TextButton(onClick = { replacing = null }) { Text("Cancel") } }
     )
     if (editing != null) AlertDialog(
@@ -435,7 +467,22 @@ private suspend fun createShareLink(token: String, fileId: String): String = wit
 
 @Composable private fun ProfileScreen(onLogout:()->Unit){val scope=rememberCoroutineScope();val user=SupabaseClient.client.auth.currentSessionOrNull()?.user;var username by remember{mutableStateOf("")};var bio by remember{mutableStateOf("")};var avatar by remember{mutableStateOf("")};var status by remember{mutableStateOf<String?>(null)};var loaded by remember{mutableStateOf(false)};var avatarBusy by remember{mutableStateOf(false)};val context=LocalContext.current;val avatarPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null&&user!=null){scope.launch{avatarBusy=true;runCatching{val mime=context.contentResolver.getType(uri)?:"image/jpeg";if(mime !in setOf("image/jpeg","image/png","image/webp"))error("Choose a JPG, PNG or WEBP image.");val bytes=withContext(Dispatchers.IO){context.contentResolver.openInputStream(uri)?.use{it.readBytes()}?:error("Cannot read image")};if(bytes.size>5*1024*1024)error("Profile image must be under 5 MB");val ext=when(mime){"image/png"->"png";"image/webp"->"webp";else->"jpg"};val path="${user.id}/${UUID.randomUUID()}.$ext";SupabaseClient.client.storage.from("lockit-avatars").upload(path,bytes){upsert=false};avatar="${BuildConfig.SUPABASE_URL}/storage/v1/object/public/lockit-avatars/$path?updated=${System.currentTimeMillis()}";status="Photo selected. Tap Save profile."}.onFailure{status=it.message};avatarBusy=false}}}
  LaunchedEffect(user?.id){if(user!=null)runCatching{SupabaseClient.client.from("lockit_profiles").select{filter{eq("user_id",user.id)}}.decodeList<LockitProfile>().firstOrNull()}.onSuccess{p->if(p!=null){username=p.username;bio=p.bio;avatar=p.avatarUrl.orEmpty()}}.onFailure{status=it.message};loaded=true}
- Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("ACCOUNT",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Your profile",color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold);GlassCard{if(avatar.isNotBlank())AsyncImage(model=avatar,contentDescription="Profile photo",modifier=Modifier.size(88.dp).clip(CircleShape));else Box(Modifier.size(88.dp).clip(CircleShape).background(Purple),Alignment.Center){Text(username.take(1).uppercase().ifBlank{"L"},color=Night,fontSize=30.sp,fontWeight=FontWeight.Bold)};Text(user?.email?:"LOCKIT account",color=Muted,fontSize=12.sp);OutlinedTextField(username,{username=it.take(32)},label={Text("Username")},modifier=Modifier.fillMaxWidth());OutlinedTextField(bio,{bio=it.take(160)},label={Text("Bio")},modifier=Modifier.fillMaxWidth(),minLines=3);OutlinedTextField(avatar,{avatar=it},label={Text("Profile image URL")},modifier=Modifier.fillMaxWidth());Text("Choose a photo or paste an image URL.",color=Muted,fontSize=10.sp);OutlinedButton(onClick={avatarPicker.launch(arrayOf("image/*"))},modifier=Modifier.fillMaxWidth(),enabled=!avatarBusy){Text(if(avatarBusy)"Uploading photo…" else "Choose profile photo")};Button(enabled=loaded,onClick={scope.launch{runCatching{val p=LockitProfile(user!!.id,username,bio,avatar.ifBlank{null});SupabaseClient.client.from("lockit_profiles").upsert(Json.encodeToJsonElement(LockitProfile.serializer(), p));status="Profile saved."}.onFailure{status=it.message}}},modifier=Modifier.fillMaxWidth()){Text("Save profile")};status?.let{Text(it,color=Purple,fontSize=12.sp)};OutlinedButton(onClick=onLogout,modifier=Modifier.fillMaxWidth()){Text("Log out")}};Text("Created by HAARIS MODS",color=Muted,fontSize=10.sp)}}
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("ACCOUNT",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold);Text("Your profile",color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold);GlassCard{if(avatar.isNotBlank())AsyncImage(model=avatar,contentDescription="Profile photo",modifier=Modifier.size(88.dp).clip(CircleShape));else Box(Modifier.size(88.dp).clip(CircleShape).background(Purple),Alignment.Center){Text(username.take(1).uppercase().ifBlank{"L"},color=Night,fontSize=30.sp,fontWeight=FontWeight.Bold)};Text(user?.email?:"LOCKIT account",color=Muted,fontSize=12.sp);OutlinedTextField(username,{username=it.take(32)},label={Text("Username")},modifier=Modifier.fillMaxWidth());OutlinedTextField(bio,{bio=it.take(160)},label={Text("Bio")},modifier=Modifier.fillMaxWidth(),minLines=3);OutlinedTextField(avatar,{avatar=it},label={Text("Profile image URL")},modifier=Modifier.fillMaxWidth());Text("Choose a photo or paste an image URL.",color=Muted,fontSize=10.sp);OutlinedButton(onClick={avatarPicker.launch(arrayOf("image/*"))},modifier=Modifier.fillMaxWidth(),enabled=!avatarBusy){Text(if(avatarBusy)"Uploading photo…" else "Choose profile photo")};Button(enabled=loaded,onClick={scope.launch{runCatching{val p=LockitProfile(user!!.id,username,bio,avatar.ifBlank{null});SupabaseClient.client.from("lockit_profiles").upsert(Json.encodeToJsonElement(LockitProfile.serializer(), p));val publicProfile=PublicCreatorProfile(p.userId,p.username,p.avatarUrl);SupabaseClient.client.from("lockit_public_profiles").upsert(Json.encodeToJsonElement(PublicCreatorProfile.serializer(), publicProfile));status="Profile saved."}.onFailure{status=it.message}}},modifier=Modifier.fillMaxWidth()){Text("Save profile")};status?.let{Text(it,color=Purple,fontSize=12.sp)};OutlinedButton(onClick=onLogout,modifier=Modifier.fillMaxWidth()){Text("Log out")}};Text("Created by HAARIS MODS",color=Muted,fontSize=10.sp)}}
+
+private fun zipContainsEntry(bytes: ByteArray, expected: String): Boolean {
+    return runCatching {
+        ZipInputStream(bytes.inputStream()).use { zip ->
+            var entry = zip.nextEntry
+            var found = false
+            while (entry != null) {
+                if (entry.name == expected || entry.name.endsWith("/$expected")) found = true
+                if (found) break
+                entry = zip.nextEntry
+            }
+            found
+        }
+    }.getOrDefault(false)
+}
 
 private fun magicMatchesCategory(category: Category, bytes: ByteArray, ext: String): Boolean {
     fun starts(vararg values: Int) = bytes.size >= values.size && values.indices.all { (bytes[it].toInt() and 0xFF) == values[it] }
@@ -448,8 +495,8 @@ private fun magicMatchesCategory(category: Category, bytes: ByteArray, ext: Stri
         Category.PHOTO -> when (ext) { "jpg", "jpeg" -> starts(0xFF,0xD8,0xFF); "png" -> starts(0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A); "webp" -> starts(0x52,0x49,0x46,0x46) && containsAscii("WEBP",8,16); "heic" -> containsAscii("ftyp",4,16); else -> false }
         Category.VIDEO -> containsAscii("ftyp",4,24) || starts(0x1A,0x45,0xDF,0xA3)
         Category.AUDIO -> when(ext){"mp3"->starts(0x49,0x44,0x33)||(bytes.size>1&&(bytes[0].toInt() and 0xFF)==0xFF&&(bytes[1].toInt() and 0xE0)==0xE0);"wav"->starts(0x52,0x49,0x46,0x46)&&containsAscii("WAVE",8,16);"ogg"->starts(0x4F,0x67,0x67,0x53);"flac"->starts(0x66,0x4C,0x61,0x43);"aac"->starts(0xFF,0xF1)||starts(0xFF,0xF9);else->containsAscii("ftyp",4,24)}
-        Category.APP -> starts(0x50,0x4B,0x03,0x04)
-        Category.DOCUMENT -> when(ext){"doc","xls","ppt"->starts(0xD0,0xCF,0x11,0xE0,0xA1,0xB1,0x1A,0xE1);"docx","xlsx","pptx"->starts(0x50,0x4B,0x03,0x04);"rtf"->containsAscii("{\\rtf",0,16);"txt","csv"->bytes.isNotEmpty()&&bytes.take(128).all{(it.toInt() and 0xFF)>=9||it==9.toByte()||it==10.toByte()||it==13.toByte()};else->false}
+        Category.APP -> zipContainsEntry(bytes, if (ext == "apk") "AndroidManifest.xml" else "BundleConfig.pb")
+        Category.DOCUMENT -> when(ext){"doc","xls","ppt"->starts(0xD0,0xCF,0x11,0xE0,0xA1,0xB1,0x1A,0xE1);"docx","xlsx","pptx"->starts(0x50,0x4B,0x03,0x04) && zipContainsEntry(bytes, "[Content_Types].xml");"rtf"->containsAscii("{\\rtf",0,16);"txt","csv"->bytes.isNotEmpty()&&bytes.take(128).all{(it.toInt() and 0xFF)>=9||it==9.toByte()||it==10.toByte()||it==13.toByte()};else->false}
     }
 }
 
