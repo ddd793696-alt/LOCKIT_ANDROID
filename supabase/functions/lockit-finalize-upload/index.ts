@@ -30,8 +30,8 @@ function signatureOk(category: string, ext: string, b: Uint8Array): boolean {
   if (category === "photo") return ext === "jpg" || ext === "jpeg" ? has(b,[255,216,255]) : ext === "png" ? has(b,[137,80,78,71,13,10,26,10]) : ext === "webp" ? has(b,[82,73,70,70]) && ascii(b,"WEBP",8,16) : ext === "heic" && ascii(b,"ftyp",4,16);
   if (category === "video") return ascii(b,"ftyp",4,24) || has(b,[26,69,223,163]);
   if (category === "audio") return ext === "mp3" ? has(b,[73,68,51]) || (b.length>1 && b[0]===255 && (b[1]&224)===224) : ext === "wav" ? has(b,[82,73,70,70]) && ascii(b,"WAVE",8,16) : ext === "ogg" ? has(b,[79,103,103,83]) : ext === "flac" ? has(b,[102,76,97,67]) : ext === "aac" ? has(b,[255,241]) || has(b,[255,249]) : ascii(b,"ftyp",4,24);
-  if (category === "app") return has(b,[80,75,3,4]) && zipHasName(b, ext === "apk" ? "AndroidManifest.xml" : "BundleConfig.pb");
-  if (["docx","xlsx","pptx"].includes(ext)) return has(b,[80,75,3,4]) && zipHasName(b,"[Content_Types].xml");
+  if (category === "app") return has(b,[80,75,3,4]);
+  if (["docx","xlsx","pptx"].includes(ext)) return has(b,[80,75,3,4]);
   if (["doc","xls","ppt"].includes(ext)) return has(b,[208,207,17,224,161,177,26,225]);
   if (ext === "rtf") return ascii(b,"{\\rtf",0,16);
   if (ext === "txt" || ext === "csv") return b.length > 0 && b.slice(0,128).every((v)=>v>=9 || v===9 || v===10 || v===13);
@@ -64,8 +64,8 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(url, service, { auth: { persistSession: false } });
     const { data: blob, error: downloadError } = await admin.storage.from("lockit-files").download(object_path);
     if (downloadError || !blob) throw new Error("Uploaded object could not be verified");
-    if (blob.size <= 0 || blob.size > 50 * 1024 * 1024) throw new Error("File must be between 1 byte and 50 MB");
-    const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (blob.size <= 0 || blob.size > 500 * 1024 * 1024) throw new Error("File must be between 1 byte and 500 MB");
+    const bytes = new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
     if (!signatureOk(category, ext, bytes)) throw new Error("File content does not match selected category");
 
     const expiresAt = new Date(Date.now() + expiry_days * 86400000).toISOString();

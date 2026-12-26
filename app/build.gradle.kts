@@ -12,8 +12,8 @@ android {
         applicationId = "com.haarismod.lockit"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.3.1"
+        versionCode = 8
+        versionName = "1.3.3"
         buildConfigField("String", "SUPABASE_URL", "\"https://ujlpgdaydzycanujfshr.supabase.co\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_4UNs0mimIgPhJ7UIsuXhGw_ciXBmx_Z\"")
     }
@@ -58,5 +58,6 @@ dependencies {
     implementation("io.github.jan-tennert.supabase:postgrest-kt")
     implementation("io.github.jan-tennert.supabase:storage-kt")
     implementation("io.ktor:ktor-client-android:3.0.3")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

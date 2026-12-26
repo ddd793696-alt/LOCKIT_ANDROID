@@ -66,3 +66,6 @@ See `docs/FEATURE_STATUS.md` for exact implementation status and remaining relea
 
 ### Build and test 1.1.0
 Run the `LOCKIT Android Release` GitHub Actions workflow after pushing this source. The workflow requires all four signing secrets (`LOCKIT_KEYSTORE_BASE64`, `LOCKIT_STORE_PASSWORD`, `LOCKIT_KEY_ALIAS`, `LOCKIT_KEY_PASSWORD`) and verifies the produced APK signature before publishing the artifact. See `docs/FEATURE_STATUS.md` for feature scope and limitations.
+
+
+Current source update: LOCKIT 1.3.3 adds real TUS upload progress and chunked file transfer. See `docs/LOCKIT_1.3.3_UPLOAD_PROGRESS.md`.
