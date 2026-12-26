@@ -452,17 +452,15 @@ private suspend fun fetchPublicPreview(id:String):Pair<String, String> = withCon
             )
             Text("Visibility", color = Color.White, fontWeight = FontWeight.Bold)
             Row {
-                FilterChip(selected = visibility == "private", onClick = { visibility = "private" }) { Text("Private") }
+                FilterChip(selected = visibility == "private", onClick = { visibility = "private" }, label = { Text("Private") })
                 Spacer(Modifier.width(8.dp))
-                FilterChip(selected = visibility == "public", onClick = { visibility = "public" }) { Text("Public") }
+                FilterChip(selected = visibility == "public", onClick = { visibility = "public" }, label = { Text("Public") })
             }
             Text("Private files stay out of the public feed.", color = Muted, fontSize = 11.sp)
             Text("Expiry", color = Color.White)
             Row {
                 listOf(1, 2, 3, 5).forEach { days ->
-                    FilterChip(selected = expiry == days, onClick = { expiry = days }) {
-                        Text(if (days == 1) "24h" else "${days}d")
-                    }
+                    FilterChip(selected = expiry == days, onClick = { expiry = days }, label = { Text(if (days == 1) "24h" else "${days}d") })
                 }
             }
         }
